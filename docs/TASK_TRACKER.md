@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | 0.1 | Repository Initialization and Documentation | DONE | Folder structure, `AGENTS.md`, `docs/`, `.gitignore`, `.editorconfig` verified |
 | 0.2 | Environment & Local Tooling Specification | DONE | Local environment inspected; readiness & warnings documented in `docs/DEVELOPMENT_ENVIRONMENT.md` |
-| 0.3 | Target 500 Companies Seed List Specification | NOT STARTED | Define data format and curation criteria for initial 500 Indian companies |
+| 0.3 | Target 500 Companies Seed List Specification | DONE | Curation strategy, 16-field CSV schema, verification policy, and ATS metadata defined in `docs/COMPANY_SEED_SPECIFICATION.md` |
 
 ---
 
