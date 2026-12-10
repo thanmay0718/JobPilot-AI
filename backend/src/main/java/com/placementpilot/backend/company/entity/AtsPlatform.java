@@ -9,6 +9,9 @@ public enum AtsPlatform {
     WORKDAY,
     ASHBY,
     SMARTRECRUITERS,
+    ICIMS,
+    WORKABLE,
+    TALEO,
     CUSTOM,
     UNKNOWN
 }

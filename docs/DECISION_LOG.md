@@ -99,3 +99,7 @@ This document records significant architectural, technology, and process decisio
 - **Status**: Accepted
 - **Decision**: Add `io.jsonwebtoken:jjwt-*` (`0.12.6`) for HS256 JWT access tokens and add `token_family_id` + `replaced_by_token_id` to `refresh_tokens` via `V13__add_refresh_token_family_and_rotation.sql` with pessimistic locking (`PESSIMISTIC_WRITE`) for rotation and family-wide reuse revocation.
 - **Rationale**: `V2` lacked `token_family_id` and replacement lineage; adding them in `V13` enables atomic single-use refresh-token rotation and automatic revocation of compromised token families without modifying `V1`–`V12`.
+
+### ADR-012: Discovery Registry Extensions, SSRF Guard, and Source Health Separation (Task 1.6)
+- **Decision**: Added forward-only migration `V15` extending `companies`, `company_sources`, and `job_sources` with `ICIMS`/`WORKABLE`/`TALEO` support, normalized name matching, manual override protection, ATS confidence/evidence, and source health/scheduling metrics.
+- **Rationale**: Preserves `V1`–`V14` immutability while supporting idempotent CSV seed imports, SSRF-safe careers verification, modular ATS rules, and keeping source health failures strictly decoupled from canonical job expiration.

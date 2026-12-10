@@ -55,4 +55,52 @@ public class CompanySource extends BaseAuditEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "last_crawl_status", length = 30)
     private CrawlStatus lastCrawlStatus;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "verification_status", nullable = false, length = 40)
+    private CareersVerificationStatus verificationStatus = CareersVerificationStatus.NOT_CHECKED;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "health_status", nullable = false, length = 30)
+    private SourceHealthStatus healthStatus = SourceHealthStatus.UNKNOWN;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ats_confidence", length = 20)
+    private AtsConfidenceLevel atsConfidence;
+
+    @Column(name = "ats_confidence_score")
+    private Short atsConfidenceScore;
+
+    @Column(name = "ats_evidence", columnDefinition = "TEXT")
+    private String atsEvidence;
+
+    @Column(name = "last_checked_at")
+    private Instant lastCheckedAt;
+
+    @Column(name = "last_success_at")
+    private Instant lastSuccessAt;
+
+    @Column(name = "last_failure_at")
+    private Instant lastFailureAt;
+
+    @Column(name = "failure_count", nullable = false)
+    private int failureCount = 0;
+
+    @Column(name = "consecutive_failure_count", nullable = false)
+    private int consecutiveFailureCount = 0;
+
+    @Column(name = "last_http_status")
+    private Integer lastHttpStatus;
+
+    @Column(name = "last_error_category", length = 60)
+    private String lastErrorCategory;
+
+    @Column(name = "last_response_duration_ms")
+    private Long lastResponseDurationMs;
+
+    @Column(name = "source_priority", nullable = false)
+    private int sourcePriority = 100;
+
+    @Column(name = "source_provenance", length = 100)
+    private String sourceProvenance;
 }

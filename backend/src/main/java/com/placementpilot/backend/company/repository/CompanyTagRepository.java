@@ -10,4 +10,6 @@ import java.util.UUID;
 public interface CompanyTagRepository extends JpaRepository<CompanyTag, UUID> {
 
     List<CompanyTag> findByCompanyIdAndTagType(UUID companyId, CompanyTagType tagType);
+
+    boolean existsByCompanyIdAndTagTypeAndTagValue(UUID companyId, CompanyTagType tagType, String tagValue);
 }

@@ -94,7 +94,33 @@ Example `GET /api/v1/onboarding/status` response:
 }
 ```
 
-### 2.3 Companies & Jobs Module (`/api/v1/companies`, `/api/v1/jobs`)
+### 2.3 Admin Discovery, Company Registry & Job Sources (`/api/v1/admin/*`) — Implemented (Task 1.6)
+All endpoints require `ROLE_ADMIN` (`401` if unauthenticated, `403` for `ROLE_USER`).
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/v1/admin/companies` | Paginated & filterable company registry (`search`, `active`, `verificationStatus`, `industry`) |
+| `GET` | `/api/v1/admin/companies/{id}` | Get registered company details |
+| `POST` | `/api/v1/admin/companies` | Register a company (`manualOverride=true`) |
+| `PUT` | `/api/v1/admin/companies/{id}` | Update a company (`manualOverride=true`) |
+| `PATCH` | `/api/v1/admin/companies/{id}/status` | Soft activate/deactivate a company |
+| `POST` | `/api/v1/admin/companies/import/preview` | Dry-run preview of 16-column seed CSV |
+| `POST` | `/api/v1/admin/companies/import` | Execute idempotent 16-column seed CSV import |
+| `GET` | `/api/v1/admin/companies/{id}/sources` | List career sources for a company |
+| `POST` | `/api/v1/admin/companies/{id}/sources` | Add a career source to a company |
+| `PUT` | `/api/v1/admin/company-sources/{sourceId}` | Update a company source |
+| `PATCH` | `/api/v1/admin/company-sources/{sourceId}/status` | Enable/disable a company source |
+| `POST` | `/api/v1/admin/company-sources/{sourceId}/verify` | Safely verify source URL (SSRF-protected) & update health |
+| `POST` | `/api/v1/admin/companies/{id}/detect-ats` | Run modular ATS detection on company careers URL |
+| `GET` | `/api/v1/admin/companies/{id}/ats-detection` | Retrieve ATS detection results and evidence |
+| `GET` | `/api/v1/admin/job-sources` | List job discovery sources (paginated) |
+| `GET` | `/api/v1/admin/job-sources/{id}` | Get job source details |
+| `POST` | `/api/v1/admin/job-sources` | Register a job source |
+| `PATCH` | `/api/v1/admin/job-sources/{id}/status` | Enable/disable a job source |
+| `GET` | `/api/v1/admin/job-sources/health` | Inspect operational health of all job sources |
+| `GET` | `/api/v1/admin/discovery/overview` | Aggregated company coverage and source health metrics |
+
+### 2.4 Companies & Jobs Public/Candidate Module (`/api/v1/companies`, `/api/v1/jobs`) — Planned
 - Browse tracked companies and discovered job postings with role/location/status filters.
 
 ### 2.4 Matching Module (`/api/v1/matches`)

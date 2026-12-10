@@ -30,6 +30,9 @@ public class Company extends BaseAuditEntity {
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 
+    @Column(name = "normalized_name", length = 200)
+    private String normalizedName;
+
     @Column(name = "official_website", nullable = false, length = 500)
     private String officialWebsite;
 
@@ -66,4 +69,23 @@ public class Company extends BaseAuditEntity {
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
+
+    @Column(name = "discovery_priority", nullable = false)
+    private int discoveryPriority = 100;
+
+    @Column(name = "source_provenance", length = 100)
+    private String sourceProvenance;
+
+    @Column(name = "manual_override", nullable = false)
+    private boolean manualOverride = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "careers_verification_status", nullable = false, length = 40)
+    private CareersVerificationStatus careersVerificationStatus = CareersVerificationStatus.NOT_CHECKED;
+
+    @Column(name = "careers_last_checked_at")
+    private Instant careersLastCheckedAt;
+
+    @Column(name = "careers_check_notes", length = 500)
+    private String careersCheckNotes;
 }

@@ -220,6 +220,7 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `id` | `UUID` | NO | PK | Unique company identifier |
 | `slug` | `VARCHAR(120)` | NO | UNIQUE (`uq_companies_slug`) | Normalized kebab-case identifier (seed `company_id`) |
 | `name` | `VARCHAR(200)` | NO | — | Canonical company display name |
+| `normalized_name` | `VARCHAR(200)` | YES | INDEX (`idx_companies_normalized_name`) | Lowercase trimmed name for deduplication (added in `V15`) |
 | `official_website` | `VARCHAR(500)` | NO | — | Official root website URL |
 | `normalized_domain` | `VARCHAR(255)` | NO | UNIQUE (`uq_companies_normalized_domain`) | Normalized root domain for deduplication |
 | `careers_url` | `VARCHAR(500)` | YES | `NULL` | Official careers landing page URL |
@@ -231,6 +232,12 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `verification_status` | `VARCHAR(30)` | NO | `'PENDING_VERIFICATION'` | `VERIFIED`, `PENDING_VERIFICATION`, `REJECTED` |
 | `last_verified_at` | `TIMESTAMPTZ` | YES | `NULL` | UTC timestamp of last verification |
 | `is_active` | `BOOLEAN` | NO | `TRUE` | Eligible for discovery when `VERIFIED` and `TRUE` |
+| `discovery_priority` | `INTEGER` | NO | `100` | Discovery scheduling priority (added in `V15`) |
+| `source_provenance` | `VARCHAR(100)` | YES | `NULL` | Provenance label e.g. `SEED_CSV`, `ADMIN_MANUAL` (added in `V15`) |
+| `manual_override` | `BOOLEAN` | NO | `FALSE` | Protects admin-verified data from seed overwrites (added in `V15`) |
+| `careers_verification_status` | `VARCHAR(40)` | NO | `'NOT_CHECKED'` | `VERIFIED`, `REDIRECTED`, `UNAVAILABLE`, `BLOCKED`, `REQUIRES_MANUAL_REVIEW`, `NOT_CHECKED` (`V15`) |
+| `careers_last_checked_at` | `TIMESTAMPTZ` | YES | `NULL` | Last careers URL probe timestamp (`V15`) |
+| `careers_check_notes` | `VARCHAR(500)` | YES | `NULL` | Verification notes or failure reason (`V15`) |
 | `created_at` | `TIMESTAMPTZ` | NO | `NOW()` | Creation timestamp (UTC) |
 | `updated_at` | `TIMESTAMPTZ` | NO | `NOW()` | Last update timestamp (UTC) |
 
@@ -239,7 +246,7 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | --- | --- | --- | --- | --- |
 | `id` | `UUID` | NO | PK | Unique company hiring source ID |
 | `company_id` | `UUID` | NO | FK -> `companies.id` (CASCADE) | Parent company |
-| `ats_platform` | `VARCHAR(40)` | NO | `'UNKNOWN'` | `GREENHOUSE`, `LEVER`, `WORKDAY`, `ASHBY`, `SMARTRECRUITERS`, `CUSTOM`, `UNKNOWN` |
+| `ats_platform` | `VARCHAR(40)` | NO | `'UNKNOWN'` | `GREENHOUSE`, `LEVER`, `WORKDAY`, `ASHBY`, `SMARTRECRUITERS`, `ICIMS`, `WORKABLE`, `TALEO`, `CUSTOM`, `UNKNOWN` (`V15`) |
 | `ats_tenant_identifier` | `VARCHAR(200)` | YES | `NULL` | Verified ATS board/tenant slug |
 | `job_source_type` | `VARCHAR(30)` | NO | `'UNKNOWN'` | `ATS_API`, `ATS_BOARD`, `CAREER_PAGE`, `AGGREGATOR`, `UNKNOWN` |
 | `source_url` | `VARCHAR(1000)` | NO | — | Verified careers/ATS board URL |
@@ -247,6 +254,21 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `is_active` | `BOOLEAN` | NO | `TRUE` | Whether active for scheduled crawling |
 | `last_crawled_at` | `TIMESTAMPTZ` | YES | `NULL` | UTC timestamp of last crawl attempt |
 | `last_crawl_status` | `VARCHAR(30)` | YES | `NULL` | `SUCCESS`, `FAILED`, `RATE_LIMITED`, `NOT_RUN` |
+| `verification_status` | `VARCHAR(40)` | NO | `'NOT_CHECKED'` | URL verification state (`V15`) |
+| `health_status` | `VARCHAR(30)` | NO | `'UNKNOWN'` | `HEALTHY`, `DEGRADED`, `FAILING`, `DISABLED`, `UNKNOWN` (`V15`) |
+| `ats_confidence` | `VARCHAR(20)` | YES | `NULL` | `HIGH`, `MEDIUM`, `LOW` (`V15`) |
+| `ats_confidence_score` | `SMALLINT` | YES | `NULL` | Numeric confidence score `0..100` (`V15`) |
+| `ats_evidence` | `TEXT` | YES | `NULL` | Recorded detection signals (`V15`) |
+| `last_checked_at` | `TIMESTAMPTZ` | YES | `NULL` | Last check timestamp (`V15`) |
+| `last_success_at` | `TIMESTAMPTZ` | YES | `NULL` | Last successful check (`V15`) |
+| `last_failure_at` | `TIMESTAMPTZ` | YES | `NULL` | Last failed check (`V15`) |
+| `failure_count` | `INTEGER` | NO | `0` | Cumulative failure count (`V15`) |
+| `consecutive_failure_count` | `INTEGER` | NO | `0` | Consecutive failures since last success (`V15`) |
+| `last_http_status` | `INTEGER` | YES | `NULL` | Last HTTP response code (`V15`) |
+| `last_error_category` | `VARCHAR(60)` | YES | `NULL` | Last error classification (`V15`) |
+| `last_response_duration_ms` | `BIGINT` | YES | `NULL` | Last probe latency in ms (`V15`) |
+| `source_priority` | `INTEGER` | NO | `100` | Source priority (`V15`) |
+| `source_provenance` | `VARCHAR(100)` | YES | `NULL` | Provenance label (`V15`) |
 | `created_at` | `TIMESTAMPTZ` | NO | `NOW()` | Creation timestamp (UTC) |
 | `updated_at` | `TIMESTAMPTZ` | NO | `NOW()` | Last update timestamp (UTC) |
 
@@ -272,6 +294,23 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `source_category` | `VARCHAR(30)` | NO | — | `ATS_PLATFORM`, `COMPANY_CAREER_PAGE`, `DIRECT_FEED`, `AGGREGATOR` |
 | `base_url` | `VARCHAR(500)` | YES | `NULL` | Base API/portal URL |
 | `is_active` | `BOOLEAN` | NO | `TRUE` | Whether source adapter is enabled |
+| `company_source_id` | `UUID` | YES | FK -> `company_sources.id` (SET NULL) | Associated company source (`V15`) |
+| `ats_platform` | `VARCHAR(40)` | NO | `'UNKNOWN'` | ATS provider (`V15`) |
+| `source_type` | `VARCHAR(30)` | NO | `'UNKNOWN'` | `ATS_API`, `ATS_BOARD`, `CAREER_PAGE`, `AGGREGATOR`, `UNKNOWN` (`V15`) |
+| `discovery_priority` | `INTEGER` | NO | `100` | Scheduling priority (`V15`) |
+| `rate_limit_per_minute` | `INTEGER` | NO | `30` | Requests per minute limit (`V15`) |
+| `concurrency_limit` | `INTEGER` | NO | `1` | Max concurrent fetches (`V15`) |
+| `backoff_seconds` | `INTEGER` | NO | `60` | Base retry backoff in seconds (`V15`) |
+| `health_status` | `VARCHAR(30)` | NO | `'UNKNOWN'` | `HEALTHY`, `DEGRADED`, `FAILING`, `DISABLED`, `UNKNOWN` (`V15`) |
+| `last_attempted_at` | `TIMESTAMPTZ` | YES | `NULL` | Last fetch attempt (`V15`) |
+| `last_success_at` | `TIMESTAMPTZ` | YES | `NULL` | Last successful fetch (`V15`) |
+| `last_failure_at` | `TIMESTAMPTZ` | YES | `NULL` | Last failed fetch (`V15`) |
+| `failure_count` | `INTEGER` | NO | `0` | Total failure count (`V15`) |
+| `consecutive_failure_count` | `INTEGER` | NO | `0` | Consecutive failures (`V15`) |
+| `last_http_status` | `INTEGER` | YES | `NULL` | Last HTTP status (`V15`) |
+| `last_error` | `VARCHAR(500)` | YES | `NULL` | Sanitized error message (`V15`) |
+| `last_response_duration_ms` | `BIGINT` | YES | `NULL` | Last fetch latency in ms (`V15`) |
+| `source_metadata` | `TEXT` | YES | `NULL` | Non-secret adapter metadata (`V15`) |
 | `created_at` | `TIMESTAMPTZ` | NO | `NOW()` | Creation timestamp (UTC) |
 | `updated_at` | `TIMESTAMPTZ` | NO | `NOW()` | Last update timestamp (UTC) |
 

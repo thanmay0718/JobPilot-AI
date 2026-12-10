@@ -25,6 +25,7 @@
 | 1.3 (Stage B) | Database Schema Implementation (Entities, Repos, Flyway Migrations) | APPROVED / COMPLETED | Flyway `V2`–`V11` + PostgreSQL-only `V12`, 30 JPA entities, 30 repositories, `ResumeStorageService` (`LOCAL`), 72h expiration/repost & `ZoneId` rules, 18 tests passing, live PostgreSQL 18 validated |
 | 1.4 | Authentication & Authorization Implementation | DONE | JJWT `0.12.6`, BCrypt, `V13` refresh-token family rotation & reuse detection, `AuthController` (`/register`, `/login`, `/refresh`, `/logout`, `/logout-all`, `/me`), RBAC, 25 tests passing |
 | 1.5 | Candidate Profile & Onboarding APIs | DONE | `V14` forward-only migration, Profile/Education/Experience/Projects/Skills/Resume/Preferences/Onboarding REST APIs, `ProfileCompletionService`, streaming structural resume validation (`ResumeDocumentValidator`) & safe deletion ordering, strict `CustomUserDetails` ownership isolation, 45 tests passing, live PostgreSQL 18 verified |
+| 1.6 | Job Discovery Source Registry & Company Integration | DONE | `V15` forward-only migration, `CompanyRegistryService`, 16-column RFC 4180 `CompanySeedImporterService` (dry-run & idempotent), SSRF-safe `CareersUrlVerificationService`, modular `AtsDetectionService` (10 providers), `JobSourceRegistryService`, `SourceHealthService`, `ADMIN` RBAC APIs, 64 tests passing, live PostgreSQL 18 verified (500-company seed CSV not yet supplied in repo) |
 
 ---
 
