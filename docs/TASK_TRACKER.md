@@ -10,7 +10,7 @@
 | Task ID | Task Name | Status | Notes |
 | --- | --- | --- | --- |
 | 0.1 | Repository Initialization and Documentation | DONE | Folder structure, `AGENTS.md`, `docs/`, `.gitignore`, `.editorconfig` verified |
-| 0.2 | Environment & Local Tooling Specification | NOT STARTED | Define `.env.example` templates and local dev prerequisites |
+| 0.2 | Environment & Local Tooling Specification | DONE | Local environment inspected; readiness & warnings documented in `docs/DEVELOPMENT_ENVIRONMENT.md` |
 | 0.3 | Target 500 Companies Seed List Specification | NOT STARTED | Define data format and curation criteria for initial 500 Indian companies |
 
 ---

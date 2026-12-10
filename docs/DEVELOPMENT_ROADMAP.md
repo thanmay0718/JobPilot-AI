@@ -7,7 +7,7 @@ This roadmap outlines the phased delivery of PlacementPilot AI from initial repo
 ## Phase 0: Project Foundation
 - Repository initialization, folder structure, and universal agent governance (`AGENTS.md`).
 - Core requirements, architecture, database, API, and testing documentation.
-- Local development standards (`.gitignore`, `.editorconfig`, `.env.example` templates, and initial company seed specification).
+- Local development standards (`.gitignore`, `.editorconfig`, [DEVELOPMENT_ENVIRONMENT.md](DEVELOPMENT_ENVIRONMENT.md), and initial company seed specification).
 
 ## Phase 1: Backend Foundation
 - Initialize Java 21 + Spring Boot project skeleton in `backend/`.
