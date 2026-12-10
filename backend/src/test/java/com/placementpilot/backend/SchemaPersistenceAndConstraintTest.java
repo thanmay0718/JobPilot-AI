@@ -160,6 +160,7 @@ class SchemaPersistenceAndConstraintTest {
         RefreshToken token = new RefreshToken();
         token.setUser(user);
         token.setTokenHash("sha256-refresh-token-1");
+        token.setTokenFamilyId(UUID.randomUUID());
         token.setExpiresAt(Instant.now().plusSeconds(3600));
         refreshTokenRepository.saveAndFlush(token);
 

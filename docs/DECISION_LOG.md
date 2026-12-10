@@ -93,3 +93,9 @@ This document records significant architectural, technology, and process decisio
 - **Status**: Accepted
 - **Decision**: Retain historical `job_matches` rows across rescoring/algorithm versions using `is_latest` with a partial unique index `uq_job_matches_user_job_latest` (`WHERE is_latest = TRUE`), and keep `applications.job_match_id` as an optional reference to the originating match snapshot.
 - **Rationale**: Preserves algorithm version auditability and ensures rescoring never mutates or invalidates existing application records.
+
+## ADR-016: JJWT 0.12.6 & Refresh-Token Family Rotation (`V13`)
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Add `io.jsonwebtoken:jjwt-*` (`0.12.6`) for HS256 JWT access tokens and add `token_family_id` + `replaced_by_token_id` to `refresh_tokens` via `V13__add_refresh_token_family_and_rotation.sql` with pessimistic locking (`PESSIMISTIC_WRITE`) for rotation and family-wide reuse revocation.
+- **Rationale**: `V2` lacked `token_family_id` and replacement lineage; adding them in `V13` enables atomic single-use refresh-token rotation and automatic revocation of compromised token families without modifying `V1`–`V12`.

@@ -53,6 +53,6 @@ class PlacementPilotBackendApplicationTests {
     void unauthenticatedUnknownEndpointIsRejected() {
         ResponseEntity<String> response = restTemplate.getForEntity("/api/v1/protected-check", String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 }
