@@ -39,3 +39,57 @@ This document records significant architectural, technology, and process decisio
 - **Status**: Accepted
 - **Decision**: Configure Flyway as the exclusive schema migration owner with `baseline-on-migrate=false`, `validate-on-migrate=true`, `out-of-order=false`, `clean-disabled=true`, and Hibernate `ddl-auto=validate`. Standardize on UUID primary keys, `snake_case` naming, UTC `TIMESTAMPTZ`, `NUMERIC(12, 2)` for monetary values, and `open-in-view=false`.
 - **Rationale**: Prevents accidental skipping of `V1` migrations, blocks destructive `clean` operations, guarantees schema-entity parity on startup, and enforces consistent PostgreSQL data modeling across phases.
+
+## ADR-007: Coarse-Grained RBAC Without Premature Permissions Table
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Model authentication & authorization with `users`, `roles`, `user_roles`, and `refresh_tokens`, omitting `permissions` / `role_permissions` in Phase 1–2.
+- **Rationale**: Initial platform roles (`CANDIDATE`, `ADMIN`) are well served by role-based Spring Security checks; fine-grained permissions can be added later without breaking existing tables.
+
+## ADR-008: Multi-Source Job Deduplication & Provenance (`jobs` + `job_source_records`)
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Separate canonical job openings (`jobs`) from source-specific observations (`job_source_records` + `job_sources`), deduplicating via `(job_source_id, external_job_id)`, `canonical_url_hash`, and `(company_id, dedup_fingerprint)`.
+- **Rationale**: Prevents duplicate job listings when the same opening appears on a company career page, ATS feed, and aggregator, while preserving full source provenance and supporting expiration/repost detection.
+
+## ADR-009: Relational Normalization Over CSV/JSONB for Core Attributes
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Normalize skills (`skills`, `user_skills`, `job_skills`), locations (`preferred_locations`, `job_locations`), roles (`preferred_roles`, `company_tags`), and candidate history (`educations`, `work_experiences`, `projects`) into relational tables instead of comma-separated strings or `JSONB`.
+- **Rationale**: Enables B-tree indexing, foreign-key integrity, and SQL filtering without JSONB query complexity.
+
+## ADR-010: Match Explanation Separation & Staleness Flagging
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Store lightweight numeric/boolean match scores in `job_matches` with an `is_stale` flag, and isolate large explanation text in 1:1 `match_explanations`.
+- **Rationale**: Keeps candidate match feed queries fast while supporting asynchronous rescoring when profiles or jobs change.
+
+## ADR-011: Human-in-the-Loop Application Uniqueness & Immutable Event Log
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Enforce `UNIQUE (user_id, job_id)` on `applications` and record every state transition in append-only `application_events`.
+- **Rationale**: Prevents accidental duplicate applications and provides an auditable trail proving explicit user approval before submission.
+
+## ADR-012: Hybrid Resume Storage Abstraction (`LOCAL` Dev / `S3` Prod)
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Store only resume metadata (`storage_provider`, `storage_key`, `file_name`, `content_type`, `file_size_bytes`, `checksum_sha256`, `uploaded_at`) in PostgreSQL `resumes` and abstract binary storage behind a `ResumeStorageService` interface supporting `LOCAL` filesystem (dev) and `S3`-compatible object storage (prod).
+- **Rationale**: Prevents database bloat from binary blobs while allowing seamless environment switching without altering resume business logic.
+
+## ADR-013: 72-Hour Controlled Job Expiration & Repost History Separation
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Use a 72-hour staleness threshold based solely on successful source observations (`last_seen_at`), run expiration via a controlled lifecycle process, and track reposts via `repost_count` and `last_reposted_at` while keeping `jobs.status` strictly to lifecycle states (`ACTIVE`, `EXPIRED`, `CLOSED`).
+- **Rationale**: Prevents transient crawler failures from prematurely expiring active jobs and avoids conflating lifecycle state with repost history.
+
+## ADR-014: Per-User IANA Notification Timezone (`Asia/Kolkata` Default)
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Add `timezone` (`VARCHAR(64) NOT NULL DEFAULT 'Asia/Kolkata'`) to `notification_preferences` for evaluating quiet hours and scheduled notifications, while persisting all event timestamps as UTC `TIMESTAMPTZ`.
+- **Rationale**: Serves the primary Indian candidate market accurately out of the box while remaining configurable for any IANA timezone and keeping UTC consistency in the database.
+
+## ADR-015: Immutable Match History (`is_latest`) & Decoupled Application References
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Retain historical `job_matches` rows across rescoring/algorithm versions using `is_latest` with a partial unique index `uq_job_matches_user_job_latest` (`WHERE is_latest = TRUE`), and keep `applications.job_match_id` as an optional reference to the originating match snapshot.
+- **Rationale**: Preserves algorithm version auditability and ensures rescoring never mutates or invalidates existing application records.
