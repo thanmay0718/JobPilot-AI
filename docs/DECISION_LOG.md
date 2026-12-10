@@ -33,3 +33,9 @@ This document records significant architectural, technology, and process decisio
 - **Status**: Accepted
 - **Decision**: Maintain a universal `AGENTS.md` at the repository root and phase-gated tracking in `docs/TASK_TRACKER.md`.
 - **Rationale**: Ensures consistent, safe, and verifiable behavior regardless of which AI coding agent is used.
+
+## ADR-006: Flyway Exclusive Schema Ownership & PostgreSQL Standards
+- **Date**: 2026-12-10
+- **Status**: Accepted
+- **Decision**: Configure Flyway as the exclusive schema migration owner with `baseline-on-migrate=false`, `validate-on-migrate=true`, `out-of-order=false`, `clean-disabled=true`, and Hibernate `ddl-auto=validate`. Standardize on UUID primary keys, `snake_case` naming, UTC `TIMESTAMPTZ`, `NUMERIC(12, 2)` for monetary values, and `open-in-view=false`.
+- **Rationale**: Prevents accidental skipping of `V1` migrations, blocks destructive `clean` operations, guarantees schema-entity parity on startup, and enforces consistent PostgreSQL data modeling across phases.

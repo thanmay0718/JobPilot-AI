@@ -5,7 +5,7 @@
 
 ---
 
-## Phase 0: Project Foundation (IN PROGRESS)
+## Phase 0: Project Foundation (DONE)
 
 | Task ID | Task Name | Status | Notes |
 | --- | --- | --- | --- |
@@ -15,11 +15,19 @@
 
 ---
 
+## Phase 1: Backend Foundation (IN PROGRESS)
+
+| Task ID | Task Name | Status | Notes |
+| --- | --- | --- | --- |
+| 1.1 | Spring Boot Project Skeleton & Health/OpenAPI | DONE | Java 21, Spring Boot 3.4.3, Swagger UI, Actuator, Security baseline |
+| 1.2 | PostgreSQL Database Foundation & Flyway Configuration | DONE | Flyway (`baseline-on-migrate=false`, `validate-on-migrate=true`), HikariCP, PostgreSQL `placementpilot` UTF-8 verified, DB standards & migration safety documented |
+
+---
+
 ## Upcoming Phases
 
 | Phase | Name | Status |
 | --- | --- | --- |
-| Phase 1 | Backend Foundation | NOT STARTED |
 | Phase 2 | Authentication and User Profiles | NOT STARTED |
 | Phase 3 | Company Discovery Engine | NOT STARTED |
 | Phase 4 | ATS Detection Engine | NOT STARTED |
