@@ -13,5 +13,7 @@ public interface ResumeRepository extends JpaRepository<Resume, UUID> {
 
     Optional<Resume> findByUserIdAndPrimaryTrue(UUID userId);
 
+    Optional<Resume> findByIdAndUserId(UUID id, UUID userId);
+
     Optional<Resume> findByStorageKey(String storageKey);
 }

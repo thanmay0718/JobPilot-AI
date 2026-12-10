@@ -27,7 +27,7 @@ public class LocalResumeStorageService implements ResumeStorageService {
     private final Path rootDirectory;
 
     public LocalResumeStorageService(
-            @Value("${app.storage.resume.local-dir:${java.io.tmpdir}/placementpilot-resumes}") String localDir
+            @Value("${app.resume.storage.location:${app.storage.resume.local-dir:${java.io.tmpdir}/placementpilot-resumes}}") String localDir
     ) {
         this.rootDirectory = Paths.get(localDir).toAbsolutePath().normalize();
     }

@@ -13,6 +13,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.Instant;
 import java.util.List;
@@ -34,17 +35,34 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "Validation failed.", request, details);
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiErrorResponse> handleUnreadableBody(
-            HttpMessageNotReadableException ex,
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            BusinessValidationException.class,
+            MaxUploadSizeExceededException.class
+    })
+    public ResponseEntity<ApiErrorResponse> handleBadRequest(
+            Exception ex,
             HttpServletRequest request
     ) {
-        return build(HttpStatus.BAD_REQUEST, "Malformed request payload.", request, List.of());
+        String message = ex instanceof BusinessValidationException
+                ? ex.getMessage()
+                : (ex instanceof MaxUploadSizeExceededException
+                        ? "Uploaded file exceeds maximum allowed size."
+                        : "Malformed request payload.");
+        return build(HttpStatus.BAD_REQUEST, message, request, List.of());
     }
 
-    @ExceptionHandler(DuplicateEmailException.class)
-    public ResponseEntity<ApiErrorResponse> handleDuplicateEmail(
-            DuplicateEmailException ex,
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNotFound(
+            ResourceNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        return build(HttpStatus.NOT_FOUND, ex.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler({DuplicateEmailException.class, ResourceConflictException.class})
+    public ResponseEntity<ApiErrorResponse> handleConflict(
+            RuntimeException ex,
             HttpServletRequest request
     ) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request, List.of());
@@ -72,6 +90,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(HttpStatus.FORBIDDEN, "Access is denied.", request, List.of());
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(
+            Exception ex,
+            HttpServletRequest request
+    ) {
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected internal error occurred.", request, List.of());
     }
 
     private ResponseEntity<ApiErrorResponse> build(

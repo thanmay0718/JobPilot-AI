@@ -72,8 +72,13 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `github_url` | `VARCHAR(500)` | YES | `NULL` | GitHub profile URL |
 | `linkedin_url` | `VARCHAR(500)` | YES | `NULL` | LinkedIn profile URL |
 | `portfolio_url` | `VARCHAR(500)` | YES | `NULL` | Personal portfolio website URL |
+| `current_city` | `VARCHAR(100)` | YES | `NULL` | Candidate current city (added in `V14`) |
+| `current_state` | `VARCHAR(100)` | YES | `NULL` | Candidate current state/region (added in `V14`) |
+| `current_country` | `VARCHAR(100)` | YES | `NULL` | Candidate current country (added in `V14`) |
 | `profile_completion_pct` | `SMALLINT` | NO | `0`, CHECK `0..100` | Computed profile completion percentage |
 | `is_profile_complete` | `BOOLEAN` | NO | `FALSE` | Whether minimum matching profile fields are complete |
+| `onboarding_completed` | `BOOLEAN` | NO | `FALSE` | Whether candidate completed onboarding (added in `V14`) |
+| `onboarding_completed_at` | `TIMESTAMPTZ` | YES | `NULL` | Timestamp when onboarding completed (added in `V14`) |
 | `created_at` | `TIMESTAMPTZ` | NO | `NOW()` | Creation timestamp (UTC) |
 | `updated_at` | `TIMESTAMPTZ` | NO | `NOW()` | Last update timestamp (UTC) |
 
@@ -90,6 +95,7 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `is_current` | `BOOLEAN` | NO | `FALSE` | Whether currently enrolled |
 | `grade_value` | `NUMERIC(5, 2)` | YES | CHECK `>= 0` | CGPA or percentage |
 | `grade_scale` | `VARCHAR(20)` | YES | CHECK `CGPA_10`/`CGPA_4`/`PERCENTAGE` | Scale of `grade_value` |
+| `description` | `TEXT` | YES | `NULL` | Coursework, honors, or academic summary (added in `V14`) |
 | `created_at` | `TIMESTAMPTZ` | NO | `NOW()` | Creation timestamp (UTC) |
 | `updated_at` | `TIMESTAMPTZ` | NO | `NOW()` | Last update timestamp (UTC) |
 
@@ -122,6 +128,7 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `live_url` | `VARCHAR(500)` | YES | `NULL` | Deployed demo URL |
 | `start_date` | `DATE` | YES | `NULL` | Project start date |
 | `end_date` | `DATE` | YES | `NULL` | Project end date |
+| `is_current` | `BOOLEAN` | NO | `FALSE` | Whether project is ongoing (added in `V14`) |
 | `created_at` | `TIMESTAMPTZ` | NO | `NOW()` | Creation timestamp (UTC) |
 | `updated_at` | `TIMESTAMPTZ` | NO | `NOW()` | Last update timestamp (UTC) |
 

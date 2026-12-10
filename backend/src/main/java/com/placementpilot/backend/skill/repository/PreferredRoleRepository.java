@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface PreferredRoleRepository extends JpaRepository<PreferredRole, UUID> {
 
     List<PreferredRole> findByUserIdOrderByPriorityRankAsc(UUID userId);
+
+    void deleteByUserId(UUID userId);
 }

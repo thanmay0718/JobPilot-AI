@@ -33,8 +33,66 @@
 ### 2.1 Auth Module (`/api/v1/auth`)
 - User registration, login, token refresh, and logout.
 
-### 2.2 Candidate Profile Module (`/api/v1/profile`)
-- Retrieve/update candidate profile, target roles, skills, locations, and resume metadata.
+### 2.2 Candidate Profile & Onboarding Module (`/api/v1/profile`, `/api/v1/onboarding`) — Implemented (Task 1.5)
+All endpoints require a valid Bearer JWT access token; `userId` is derived strictly from the authenticated principal (`CustomUserDetails`).
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/v1/profile` | Retrieve aggregated candidate profile, education, experience, projects, skills, resumes, preferences, and completion summary |
+| `PUT` | `/api/v1/profile` | Partial-safe update of personal/academic profile fields (`null` fields preserve existing values) |
+| `GET` | `/api/v1/profile/education` | List candidate education records |
+| `POST` | `/api/v1/profile/education` | Add an education record |
+| `PUT` | `/api/v1/profile/education/{id}` | Update an owned education record |
+| `DELETE` | `/api/v1/profile/education/{id}` | Delete an owned education record |
+| `GET` | `/api/v1/profile/experience` | List candidate work/internship experience records |
+| `POST` | `/api/v1/profile/experience` | Add a work experience record |
+| `PUT` | `/api/v1/profile/experience/{id}` | Update an owned work experience record |
+| `DELETE` | `/api/v1/profile/experience/{id}` | Delete an owned work experience record |
+| `GET` | `/api/v1/profile/projects` | List candidate portfolio projects |
+| `POST` | `/api/v1/profile/projects` | Add a project record |
+| `PUT` | `/api/v1/profile/projects/{id}` | Update an owned project record |
+| `DELETE` | `/api/v1/profile/projects/{id}` | Delete an owned project record |
+| `GET` | `/api/v1/profile/skills` | List candidate skills |
+| `POST` | `/api/v1/profile/skills` | Associate a skill (normalized deduplication) |
+| `PUT` | `/api/v1/profile/skills/{id}` | Update an owned skill association |
+| `DELETE` | `/api/v1/profile/skills/{id}` | Remove an owned skill association |
+| `POST` | `/api/v1/profile/resume` | Upload a resume (`multipart/form-data`, `file` + optional `primary`; PDF/DOC/DOCX validated by magic bytes) |
+| `GET` | `/api/v1/profile/resume` | List candidate resume metadata (internal `storageKey` omitted) |
+| `GET` | `/api/v1/profile/resume/{id}/download` | Download an owned resume binary |
+| `DELETE` | `/api/v1/profile/resume/{id}` | Delete an owned resume and its stored file |
+| `GET` | `/api/v1/profile/preferences` | Retrieve job preferences, target roles, and target locations |
+| `PUT` | `/api/v1/profile/preferences` | Update job preferences, target roles, and target locations transactionally |
+| `GET` | `/api/v1/onboarding/status` | Get backend-calculated completion percentage, completed/pending sections, and missing required fields |
+| `PUT` | `/api/v1/onboarding/complete` | Validate all required sections and mark onboarding complete |
+
+Example `PUT /api/v1/profile` request:
+```json
+{
+  "fullName": "Aarav Sharma",
+  "phoneNumber": "+919876543210",
+  "collegeName": "NIT Trichy",
+  "degree": "B.Tech",
+  "branch": "CSE",
+  "graduationYear": 2026,
+  "academicScore": 8.80,
+  "academicScoreType": "CGPA_10",
+  "currentCity": "Bengaluru",
+  "currentState": "Karnataka",
+  "currentCountry": "India"
+}
+```
+
+Example `GET /api/v1/onboarding/status` response:
+```json
+{
+  "onboardingCompleted": true,
+  "onboardingCompletedAt": "2026-12-10T18:00:00Z",
+  "profileCompletionPercentage": 100,
+  "completedSections": ["PERSONAL_INFO", "EDUCATION", "SKILLS", "JOB_PREFERENCES", "RESUME"],
+  "pendingSections": [],
+  "missingRequiredFields": []
+}
+```
 
 ### 2.3 Companies & Jobs Module (`/api/v1/companies`, `/api/v1/jobs`)
 - Browse tracked companies and discovered job postings with role/location/status filters.

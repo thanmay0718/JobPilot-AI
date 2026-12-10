@@ -153,6 +153,7 @@ Flyway is the **exclusive owner** of PostgreSQL schema changes (`spring.jpa.hibe
 ### 6.2 Applying & Validating Migrations
 - Migrations run and validate automatically when `backend/` starts against PostgreSQL (`dev` profile) or H2 (`test` profile).
 - Hibernate (`ddl-auto=validate`) verifies JPA entity mappings against the migrated schema immediately after Flyway completes.
+- Current applied migrations: `V1`–`V11`, `V13` (`refresh_tokens` family rotation), `V14` (`user_profiles`, `educations`, `projects` onboarding & detail columns) under `db/migration/`, plus PostgreSQL-only `V12` under `db/postgresql/`.
 
 ### 6.3 Inspecting Migration History
 Query the `flyway_schema_history` table in PostgreSQL:

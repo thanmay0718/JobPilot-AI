@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface PreferredLocationRepository extends JpaRepository<PreferredLocation, UUID> {
 
     List<PreferredLocation> findByUserId(UUID userId);
+
+    void deleteByUserId(UUID userId);
 }

@@ -16,6 +16,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 /**
  * Candidate profile summary and eligibility metadata (1:1 with User).
@@ -72,9 +73,24 @@ public class UserProfile extends BaseAuditEntity {
     @Column(name = "portfolio_url", length = 500)
     private String portfolioUrl;
 
+    @Column(name = "current_city", length = 100)
+    private String currentCity;
+
+    @Column(name = "current_state", length = 100)
+    private String currentState;
+
+    @Column(name = "current_country", length = 100)
+    private String currentCountry;
+
     @Column(name = "profile_completion_pct", nullable = false)
     private Short profileCompletionPct = 0;
 
     @Column(name = "is_profile_complete", nullable = false)
     private boolean profileComplete = false;
+
+    @Column(name = "onboarding_completed", nullable = false)
+    private boolean onboardingCompleted = false;
+
+    @Column(name = "onboarding_completed_at")
+    private Instant onboardingCompletedAt;
 }

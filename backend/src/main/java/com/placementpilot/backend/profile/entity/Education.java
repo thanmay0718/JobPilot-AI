@@ -56,4 +56,7 @@ public class Education extends BaseAuditEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "grade_scale", length = 20)
     private AcademicScoreScale gradeScale;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
 }

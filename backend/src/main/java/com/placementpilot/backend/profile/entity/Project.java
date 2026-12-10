@@ -48,4 +48,7 @@ public class Project extends BaseAuditEntity {
 
     @Column(name = "end_date")
     private LocalDate endDate;
+
+    @Column(name = "is_current", nullable = false)
+    private boolean current = false;
 }
