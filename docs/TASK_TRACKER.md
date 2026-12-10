@@ -21,8 +21,8 @@
 | --- | --- | --- | --- |
 | 1.1 | Spring Boot Project Skeleton & Health/OpenAPI | DONE | Java 21, Spring Boot 3.4.3, Swagger UI, Actuator, Security baseline |
 | 1.2 | PostgreSQL Database Foundation & Flyway Configuration | DONE | Flyway (`baseline-on-migrate=false`, `validate-on-migrate=true`), HikariCP, PostgreSQL `placementpilot` UTF-8 verified, DB standards & migration safety documented |
-| 1.3 (Stage A) | Complete Database Schema Design & Documentation | DONE | 30-table schema, ER diagram, data dictionary, hybrid resume storage (`LOCAL`/`S3`), 72h job expiration & repost history, `Asia/Kolkata` timezone, and match history finalized; Stage B awaiting explicit approval |
-| 1.3 (Stage B) | Database Schema Implementation (Entities, Repos, Flyway Migrations) | NOT STARTED | Blocked pending explicit approval of Stage A design |
+| 1.3 (Stage A) | Complete Database Schema Design & Documentation | DONE | 30-table schema, ER diagram, data dictionary, hybrid resume storage (`LOCAL`/`S3`), 72h job expiration & repost history, `Asia/Kolkata` timezone, and match history finalized |
+| 1.3 (Stage B) | Database Schema Implementation (Entities, Repos, Flyway Migrations) | APPROVED / COMPLETED | Flyway `V2`–`V11` + PostgreSQL-only `V12`, 30 JPA entities, 30 repositories, `ResumeStorageService` (`LOCAL`), 72h expiration/repost & `ZoneId` rules, 18 tests passing, live PostgreSQL 18 validated |
 
 ---
 
