@@ -1,0 +1,61 @@
+# API Documentation — PlacementPilot AI
+
+> [!NOTE]
+> This document defines planned API modules, conventions, and service-to-service contracts. No endpoints are implemented yet.
+
+---
+
+## 1. API Conventions
+
+- **Base Path**: `/api/v1` (public/client APIs served by `backend/`).
+- **Internal Path**: `/internal/v1` (service-to-service APIs between `backend/`, `ai-service/`, and `job-discovery/`).
+- **Data Format**: JSON (`application/json`), UTF-8, `camelCase` field names for Spring Boot APIs.
+- **Timestamps**: ISO-8601 UTC (`YYYY-MM-DDTHH:mm:ssZ`).
+- **Authentication**:
+  - Client APIs: Bearer JWT access tokens.
+  - Internal APIs: Service API key header (`X-Service-Key`) or mTLS.
+- **Standard Error Envelope**:
+  ```json
+  {
+    "timestamp": "2026-12-10T14:00:00Z",
+    "status": 400,
+    "error": "BAD_REQUEST",
+    "message": "Human-readable error summary",
+    "path": "/api/v1/applications/123/approve",
+    "details": []
+  }
+  ```
+
+---
+
+## 2. Planned Backend Modules (`backend/`)
+
+### 2.1 Auth Module (`/api/v1/auth`)
+- User registration, login, token refresh, and logout.
+
+### 2.2 Candidate Profile Module (`/api/v1/profile`)
+- Retrieve/update candidate profile, target roles, skills, locations, and resume metadata.
+
+### 2.3 Companies & Jobs Module (`/api/v1/companies`, `/api/v1/jobs`)
+- Browse tracked companies and discovered job postings with role/location/status filters.
+
+### 2.4 Matching Module (`/api/v1/matches`)
+- Retrieve personalized job matches sorted by `matchScore`, view skill gaps and AI rationale.
+
+### 2.5 Applications & Approval Module (`/api/v1/applications`)
+- List pending approvals, explicitly **approve** or **skip** an application, and update post-submission status.
+
+### 2.6 Notifications Module (`/api/v1/notifications`)
+- Manage Gmail and WhatsApp preferences and inspect notification history.
+
+### 2.7 Internal Ingestion Module (`/internal/v1/jobs/ingest`)
+- Receives normalized job batches from `job-discovery/` with idempotent upsert semantics.
+
+---
+
+## 3. Planned AI Service Endpoints (`ai-service/`)
+
+- `GET /health` — Service liveness/readiness check.
+- `POST /internal/v1/resume/parse` — Extract structured skills and experience from resume text/PDF.
+- `POST /internal/v1/match/score` — Compute match score, matched/missing skills, and rationale for a candidate-job pair (or batch).
+- `POST /internal/v1/application/draft` — Generate optional tailored resume bullet suggestions or cover note for user review.

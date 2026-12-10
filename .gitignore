@@ -1,0 +1,92 @@
+# ==============================================================================
+# PlacementPilot AI (.gitignore)
+# ==============================================================================
+
+# --- Environment & Secrets (never ignore example templates) ---
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.jks
+secrets/
+credentials.json
+token.json
+
+# --- Java / Maven / Spring Boot ---
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+replay_pid*
+.apt_generated/
+.factorypath
+
+# --- Node.js / React / Frontend ---
+node_modules/
+dist/
+build/
+.vite/
+.next/
+out/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+.tsbuildinfo
+
+# --- Python / FastAPI / Job Discovery ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# --- IDEs & Editors ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.classpath
+.project
+.settings/
+*.swp
+*.swo
+*~
+
+# --- OS & Temporary Files ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+tmp/
+temp/
+*.tmp
+*.bak
+*.cache
+
+# --- Logs ---
+logs/
+*.log
