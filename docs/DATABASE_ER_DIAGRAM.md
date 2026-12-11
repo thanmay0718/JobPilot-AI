@@ -198,6 +198,18 @@ erDiagram
         uuid id PK
         uuid job_id FK
         uuid job_source_id FK
+        uuid collection_run_id FK
+        varchar processing_status
+        varchar dedup_decision
+    }
+    job_collection_runs {
+        uuid id PK
+        uuid job_source_id FK
+        varchar trigger_type
+        varchar status
+        timestamptz started_at
+        timestamptz finished_at
+    }
         uuid company_source_id FK
         varchar external_job_id
     }

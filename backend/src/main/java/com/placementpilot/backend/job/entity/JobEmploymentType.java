@@ -5,7 +5,10 @@ package com.placementpilot.backend.job.entity;
  */
 public enum JobEmploymentType {
     FULL_TIME,
+    PART_TIME,
     INTERNSHIP,
     CONTRACT,
-    GET_PROGRAM
+    TEMPORARY,
+    GET_PROGRAM,
+    UNKNOWN
 }

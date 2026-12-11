@@ -103,3 +103,9 @@ This document records significant architectural, technology, and process decisio
 ### ADR-012: Discovery Registry Extensions, SSRF Guard, and Source Health Separation (Task 1.6)
 - **Decision**: Added forward-only migration `V15` extending `companies`, `company_sources`, and `job_sources` with `ICIMS`/`WORKABLE`/`TALEO` support, normalized name matching, manual override protection, ATS confidence/evidence, and source health/scheduling metrics.
 - **Rationale**: Preserves `V1`–`V14` immutability while supporting idempotent CSV seed imports, SSRF-safe careers verification, modular ATS rules, and keeping source health failures strictly decoupled from canonical job expiration.
+
+## ADR-017: Job Collection Engine, V16 Migration, and Lifecycle Isolation (Task 1.7)
+- **Date**: 2026-12-11
+- **Status**: Accepted
+- **Decision**: Added forward-only migration `V16__add_job_collection_infrastructure.sql` introducing `job_collection_runs`, extending `job_source_records` (`raw_payload` TEXT, `processing_status`, `processing_error_category`, `dedup_decision`, `dedup_evidence`, `collection_run_id`), and extending `jobs.employment_type` (`PART_TIME`, `TEMPORARY`, `UNKNOWN`). Executed provider HTTP fetches outside DB transactions via a DNS-pinned SSRF-safe `ProviderHttpClient` and persisted each job item in a short `REQUIRES_NEW` transaction.
+- **Rationale**: Preserves `V1`–`V15` immutability, keeps H2 `MODE=PostgreSQL` and PostgreSQL 18 schema parity, prevents long-running transactions across network I/O, and guarantees failed or partial collection runs never expire canonical jobs.

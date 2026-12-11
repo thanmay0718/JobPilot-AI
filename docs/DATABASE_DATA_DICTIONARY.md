@@ -298,6 +298,26 @@ This document defines every proposed table and column for **PlacementPilot AI** 
 | `ats_platform` | `VARCHAR(40)` | NO | `'UNKNOWN'` | ATS provider (`V15`) |
 | `source_type` | `VARCHAR(30)` | NO | `'UNKNOWN'` | `ATS_API`, `ATS_BOARD`, `CAREER_PAGE`, `AGGREGATOR`, `UNKNOWN` (`V15`) |
 | `discovery_priority` | `INTEGER` | NO | `100` | Scheduling priority (`V15`) |
+
+### `job_collection_runs` (`V16`)
+| Column | Data Type | Nullable | Default / Constraints | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `UUID` | NO | PK | Unique collection run ID |
+| `job_source_id` | `UUID` | NO | FK -> `job_sources.id` (CASCADE) | Source collected |
+| `trigger_type` | `VARCHAR(20)` | NO | `'MANUAL'` | `MANUAL`, `SCHEDULED` |
+| `status` | `VARCHAR(20)` | NO | `'RUNNING'` | `RUNNING`, `COMPLETED`, `PARTIAL`, `FAILED` |
+| `started_at` | `TIMESTAMPTZ` | NO | — | UTC run start timestamp |
+| `finished_at` | `TIMESTAMPTZ` | YES | `NULL` | UTC run completion timestamp |
+| `records_collected` | `INTEGER` | NO | `0` | Raw payloads returned by provider |
+| `records_created` | `INTEGER` | NO | `0` | New canonical jobs created |
+| `records_updated` | `INTEGER` | NO | `0` | Existing jobs refreshed |
+| `records_failed` | `INTEGER` | NO | `0` | Payloads that failed normalization/persistence |
+| `duplicates_flagged` | `INTEGER` | NO | `0` | Observations flagged `POSSIBLE_DUPLICATE` / `MANUAL_REVIEW_REQUIRED` |
+| `new_jobs` | `INTEGER` | NO | `0` | Net new canonical jobs |
+| `reposted_jobs` | `INTEGER` | NO | `0` | Previously expired/closed jobs restored to `ACTIVE` |
+| `records_marked_inactive` | `INTEGER` | NO | `0` | Source records marked `is_active_at_source = false` |
+| `error_category` | `VARCHAR(60)` | YES | `NULL` | Sanitized error category |
+| `error_summary` | `VARCHAR(1000)` | YES | `NULL` | Sanitized error summary |
 | `rate_limit_per_minute` | `INTEGER` | NO | `30` | Requests per minute limit (`V15`) |
 | `concurrency_limit` | `INTEGER` | NO | `1` | Max concurrent fetches (`V15`) |
 | `backoff_seconds` | `INTEGER` | NO | `60` | Base retry backoff in seconds (`V15`) |

@@ -6,13 +6,14 @@ import com.placementpilot.backend.job.entity.JobStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface JobRepository extends JpaRepository<Job, UUID> {
+public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificationExecutor<Job> {
 
     Optional<Job> findByCanonicalUrlHash(String canonicalUrlHash);
 
@@ -23,4 +24,6 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     Page<Job> findByStatusAndRoleCategory(JobStatus status, RoleCategory roleCategory, Pageable pageable);
 
     List<Job> findByStatusAndLastSeenAtBefore(JobStatus status, Instant staleCutoff);
+
+    List<Job> findByStatusAndApplicationDeadlineBefore(JobStatus status, Instant deadlineCutoff);
 }

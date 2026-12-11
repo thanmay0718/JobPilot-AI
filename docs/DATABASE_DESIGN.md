@@ -169,3 +169,10 @@ ORDER BY installed_rank;
 3. Because PostgreSQL supports transactional DDL, a failed migration statement typically rolls back cleanly while leaving a `success = false` record in `flyway_schema_history`.
 4. Fix the SQL in the **unapplied/failed** migration file (only if it has never succeeded in any shared/production environment), run Flyway `repair` (or remove the failed history row in local dev if rolled back cleanly), and restart the application to re-apply and validate.
 5. If a migration succeeded (`success = true`) but had a logical/schema defect, leave it untouched and create a new `V<next>__...sql` migration to correct it.
+
+---
+
+## Task 1.7 Extensions (`V16__add_job_collection_infrastructure.sql`)
+- **`job_collection_runs`**: Tracks per-source collection executions (`trigger_type`, `status`, `started_at`, `finished_at`, counters, `error_category`, `error_summary`) with index `idx_job_collection_runs_source_started`.
+- **`job_source_records`**: Extended with `raw_payload` (`TEXT NOT NULL`), `processing_status`, `processing_error_category`, `dedup_decision`, `dedup_evidence`, and `collection_run_id` FK.
+- **`jobs.employment_type`**: Extended `chk_jobs_employment_type` to include `PART_TIME`, `TEMPORARY`, and `UNKNOWN`.

@@ -143,3 +143,27 @@ All endpoints require `ROLE_ADMIN` (`401` if unauthenticated, `403` for `ROLE_US
 - `POST /internal/v1/resume/parse` — Extract structured skills and experience from resume text/PDF.
 - `POST /internal/v1/match/score` — Compute match score, matched/missing skills, and rationale for a candidate-job pair (or batch).
 - `POST /internal/v1/application/draft` — Generate optional tailored resume bullet suggestions or cover note for user review.
+
+---
+
+## Job Collection & Discovery Endpoints (Task 1.7)
+
+### Admin Collection Operations (`ROLE_ADMIN`)
+- `POST /api/v1/admin/discovery/sources/{sourceId}/collect` — Enqueue async manual collection run (`202 Accepted`, returns `CollectionRunResponse`).
+- `POST /api/v1/admin/discovery/collect-all` — Enqueue async manual collection runs for all eligible active sources (`202 Accepted`).
+- `GET /api/v1/admin/discovery/runs` — Paginated collection run history (`sourceId`, `status` filters).
+- `GET /api/v1/admin/discovery/runs/{runId}` — Detailed collection run status and counters.
+- `GET /api/v1/admin/discovery/sources/{sourceId}/status` — Source health, running flag, and latest run summary.
+
+### Admin Job Inspection & Lifecycle (`ROLE_ADMIN`)
+- `GET /api/v1/admin/jobs` — Paginated canonical job search & filter (`q`, `companyId`, `location`, `employmentType`, `workMode`, `status`, `postedAfter`).
+- `GET /api/v1/admin/jobs/{jobId}` — Full canonical job details.
+- `GET /api/v1/admin/jobs/{jobId}/observations` — Provenance `job_source_records` linked to the job.
+- `GET /api/v1/admin/jobs/duplicates` — Paginated observations flagged `POSSIBLE_DUPLICATE` or `MANUAL_REVIEW_REQUIRED`.
+- `POST /api/v1/admin/jobs/{jobId}/recheck` — Re-evaluate 72-hour expiration eligibility for one job.
+- `POST /api/v1/admin/jobs/expire-stale` — Execute controlled 72-hour stale-job expiration sweep.
+
+### Authenticated User Job Discovery (`ROLE_USER` / `ROLE_ADMIN`)
+- `GET /api/v1/jobs` — Paginated active canonical jobs (`q`, `companyId`, `location`, `employmentType`, `workMode`, `postedAfter`). Excludes expired/closed jobs, raw payloads, and admin metadata.
+- `GET /api/v1/jobs/{jobId}` — Active canonical job detail (`404` if expired/closed).
+- `GET /api/v1/jobs/filters` — Available filter enum values.

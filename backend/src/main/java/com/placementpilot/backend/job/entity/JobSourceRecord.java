@@ -4,6 +4,8 @@ import com.placementpilot.backend.common.entity.BaseAuditEntity;
 import com.placementpilot.backend.company.entity.CompanySource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -62,4 +64,29 @@ public class JobSourceRecord extends BaseAuditEntity {
 
     @Column(name = "is_active_at_source", nullable = false)
     private boolean activeAtSource = true;
+
+    /**
+     * Exactly what the provider returned for this observation (raw JSON), preserved
+     * for auditability, re-normalization, and provider payload-change tracking.
+     */
+    @Column(name = "raw_payload", nullable = false, columnDefinition = "TEXT")
+    private String rawPayload = "";
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "processing_status", nullable = false, length = 20)
+    private ProcessingStatus processingStatus = ProcessingStatus.PENDING;
+
+    @Column(name = "processing_error_category", length = 60)
+    private String processingErrorCategory;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dedup_decision", length = 40)
+    private DedupDecision dedupDecision;
+
+    @Column(name = "dedup_evidence", length = 1000)
+    private String dedupEvidence;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "collection_run_id")
+    private JobCollectionRun collectionRun;
 }
