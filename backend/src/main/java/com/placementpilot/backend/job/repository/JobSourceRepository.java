@@ -14,6 +14,8 @@ public interface JobSourceRepository extends JpaRepository<JobSource, UUID> {
 
     Optional<JobSource> findBySourceCode(String sourceCode);
 
+    Optional<JobSource> findByCompanySourceId(UUID companySourceId);
+
     List<JobSource> findByActiveTrueOrderByDiscoveryPriorityAsc();
 
     Page<JobSource> findByActive(boolean active, Pageable pageable);

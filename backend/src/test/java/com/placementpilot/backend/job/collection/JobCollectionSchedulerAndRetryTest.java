@@ -19,7 +19,9 @@ import com.placementpilot.backend.job.entity.JobCollectionRun;
 import com.placementpilot.backend.job.entity.JobSource;
 import com.placementpilot.backend.job.entity.JobSourceCategory;
 import com.placementpilot.backend.job.repository.JobSourceRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -64,6 +66,11 @@ class JobCollectionSchedulerAndRetryTest {
 
     @MockitoBean
     private ProviderHttpClient providerHttpClient;
+
+    @BeforeEach
+    void clearMockInvocations() {
+        Mockito.clearInvocations(providerHttpClient);
+    }
 
     @Test
     void schedulerIsDisabledByDefaultInTestProfile() {

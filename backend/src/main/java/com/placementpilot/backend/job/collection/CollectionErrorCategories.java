@@ -18,6 +18,8 @@ public final class CollectionErrorCategories {
     public static final String RESPONSE_TOO_LARGE = "RESPONSE_TOO_LARGE";
     public static final String MALFORMED_RESPONSE = "MALFORMED_RESPONSE";
     public static final String INTERRUPTED = "INTERRUPTED";
+    public static final String ENQUEUE_FAILED = "ENQUEUE_FAILED";
+    public static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
     public static final String NORMALIZATION_FAILED = "NORMALIZATION_FAILED";
     public static final String PERSISTENCE_CONFLICT = "PERSISTENCE_CONFLICT";
     public static final String UNKNOWN = "UNKNOWN";

@@ -5,6 +5,7 @@ import com.placementpilot.backend.company.entity.SourceHealthStatus;
 import com.placementpilot.backend.job.dto.JobSourceDtos.JobSourceHealthSummary;
 import com.placementpilot.backend.job.dto.JobSourceDtos.JobSourceRequest;
 import com.placementpilot.backend.job.dto.JobSourceDtos.JobSourceResponse;
+import com.placementpilot.backend.job.dto.JobSourceDtos.ProvisionJobSourcesResponse;
 import com.placementpilot.backend.job.service.JobSourceRegistryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -64,6 +65,12 @@ public class AdminJobSourceController {
     @Operation(summary = "Register a new job source")
     public ResponseEntity<JobSourceResponse> create(@Valid @RequestBody JobSourceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(jobSourceRegistryService.create(request));
+    }
+
+    @PostMapping("/provision-verified")
+    @Operation(summary = "Idempotently provision JobSource records for verified active CompanySources")
+    public ResponseEntity<ProvisionJobSourcesResponse> provisionVerified() {
+        return ResponseEntity.ok(jobSourceRegistryService.provisionVerifiedSources());
     }
 
     @PatchMapping("/{id}/status")

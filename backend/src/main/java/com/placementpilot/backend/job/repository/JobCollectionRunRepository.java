@@ -6,6 +6,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,4 +23,8 @@ public interface JobCollectionRunRepository extends JpaRepository<JobCollectionR
             UUID jobSourceId, CollectionRunStatus status, Pageable pageable);
 
     Optional<JobCollectionRun> findTopByJobSourceIdOrderByStartedAtDesc(UUID jobSourceId);
+
+    List<JobCollectionRun> findByStatus(CollectionRunStatus status);
+
+    List<JobCollectionRun> findByStatusAndStartedAtBefore(CollectionRunStatus status, Instant cutoff);
 }

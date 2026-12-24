@@ -77,6 +77,8 @@ public final class JobLocationParser {
         }
         if (city.isEmpty()) {
             city = null;
+        } else {
+            city = LocationNormalizer.canonicalCity(city);
         }
         if (city != null && KNOWN_INDIAN_CITIES.contains(city.toLowerCase(Locale.ROOT))) {
             countryCode = "IN";

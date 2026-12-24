@@ -36,6 +36,7 @@
 - **`work_experiences`**: 1:N with `users`. Structured internships/jobs (`company_name`, `job_title`, `employment_type`, `location`, `is_remote`, `start_date`, `end_date`, `is_current`, `description`).
 - **`projects`**: 1:N with `users`. Portfolio/academic projects (`title`, `summary`, `tech_stack_summary`, `repository_url`, `live_url`, `start_date`, `end_date`).
 - **`resumes`**: 1:N with `users`. File metadata only (`file_name`, `content_type`, `file_size_bytes`, `storage_provider: LOCAL | S3`, `storage_key UNIQUE`, `checksum_sha256`, `uploaded_at`, `is_primary`, `parse_status`, `parsed_at`). Binaries are never stored in PostgreSQL; a `ResumeStorageService` abstraction routes `LOCAL` filesystem storage (dev) and `S3`-compatible object storage (prod) behind a uniform interface.
+- **`resume_parse_results`** (`V17`): 1:1 with `resumes` (`resume_id UNIQUE FK ON DELETE CASCADE`). Stores structured AI parse snapshots (`parser_version`, `parse_status`, `detected_format`, `overall_confidence`, `total_experience_months`, `experience_duration_status`, `parsed_payload_json TEXT`, `warnings_json TEXT`, `error_code`, `error_summary`, `parsed_at`) separately from candidate-entered profile tables.
 
 ### 2.3 Skills & Preferences
 - **`skills`**: Canonical skill catalog (`id`, `name`, `normalized_name UNIQUE`, `category: TECHNICAL | NON_TECHNICAL | TOOL | DOMAIN`).
@@ -153,7 +154,7 @@ Flyway is the **exclusive owner** of PostgreSQL schema changes (`spring.jpa.hibe
 ### 6.2 Applying & Validating Migrations
 - Migrations run and validate automatically when `backend/` starts against PostgreSQL (`dev` profile) or H2 (`test` profile).
 - Hibernate (`ddl-auto=validate`) verifies JPA entity mappings against the migrated schema immediately after Flyway completes.
-- Current applied migrations: `V1`–`V11`, `V13` (`refresh_tokens` family rotation), `V14` (`user_profiles`, `educations`, `projects` onboarding & detail columns), `V15` (company discovery registry, ATS detection metadata, and source health tracking) under `db/migration/`, plus PostgreSQL-only `V12` under `db/postgresql/`.
+- Current migrations: `V1`–`V11`, `V13` (`refresh_tokens` family rotation), `V14` (`user_profiles`, `educations`, `projects` onboarding & detail columns), `V15` (company discovery registry, ATS detection metadata, and source health tracking), `V16` (job collection infrastructure), and `V17` (`resume_parse_results`) under `db/migration/`, plus PostgreSQL-only `V12` under `db/postgresql/`.
 
 ### 6.3 Inspecting Migration History
 Query the `flyway_schema_history` table in PostgreSQL:

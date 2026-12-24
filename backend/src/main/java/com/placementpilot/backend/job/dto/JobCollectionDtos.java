@@ -11,6 +11,7 @@ import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.job.entity.ProcessingStatus;
 import com.placementpilot.backend.job.entity.WorkMode;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -162,6 +163,38 @@ public final class JobCollectionDtos {
             List<JobEmploymentType> employmentTypes,
             List<WorkMode> workModes,
             List<JobStatus> statuses
+    ) {
+    }
+
+    public enum EligibilityStatus {
+        CONFIRMED,
+        PARTIAL_UNKNOWN
+    }
+
+    /**
+     * Personalized eligible job response for an authenticated candidate.
+     * Distinguishes confirmed preference matches from unknown optional job attributes.
+     */
+    public record EligibleJobResponse(
+            UUID id,
+            UUID companyId,
+            String companyName,
+            String title,
+            String canonicalUrl,
+            RoleCategory roleCategory,
+            WorkMode workMode,
+            JobEmploymentType employmentType,
+            JobStatus status,
+            Instant postedAt,
+            List<JobLocationResponse> locations,
+            BigDecimal experienceMinYears,
+            BigDecimal experienceMaxYears,
+            BigDecimal salaryMin,
+            BigDecimal salaryMax,
+            String salaryCurrency,
+            EligibilityStatus eligibilityStatus,
+            List<String> matchedCriteria,
+            List<String> unknownCriteria
     ) {
     }
 }

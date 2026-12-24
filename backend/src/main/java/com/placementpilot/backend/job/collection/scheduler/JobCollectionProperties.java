@@ -54,6 +54,21 @@ public class JobCollectionProperties {
     private int workerPoolSize = 4;
 
     /**
+     * Stale-run timeout in minutes for recovering orphaned RUNNING collection runs.
+     */
+    private long staleRunTimeoutMinutes = 45L;
+
+    /**
+     * Whether periodic background recovery of stale RUNNING collection runs is enabled.
+     */
+    private boolean staleRunRecoveryEnabled = true;
+
+    /**
+     * Interval in milliseconds between periodic stale-run recovery sweeps.
+     */
+    private long staleRunRecoveryIntervalMs = 900_000L;
+
+    /**
      * Rollout stage filter: only these ATS platforms are eligible for scheduled collection.
      */
     private Set<AtsPlatform> allowedPlatforms = EnumSet.of(

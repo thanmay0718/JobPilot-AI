@@ -19,10 +19,12 @@ import com.placementpilot.backend.job.repository.JobSourceRepository;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,6 +58,7 @@ public class JobCollectionOrchestrator {
     private final Set<UUID> activeSourceIds = ConcurrentHashMap.newKeySet();
     private final ExecutorService executor;
 
+    @Autowired
     public JobCollectionOrchestrator(
             JobSourceRepository jobSourceRepository,
             AdapterRegistry adapterRegistry,
@@ -66,6 +69,34 @@ public class JobCollectionOrchestrator {
             JobCollectionProperties properties,
             PlatformTransactionManager transactionManager
     ) {
+        this(
+                jobSourceRepository,
+                adapterRegistry,
+                rateLimiter,
+                sourceHealthService,
+                jobCollectionService,
+                runService,
+                properties,
+                transactionManager,
+                Executors.newFixedThreadPool(Math.max(1, properties.getWorkerPoolSize()), r -> {
+                    Thread t = new Thread(r, "job-collection-worker");
+                    t.setDaemon(true);
+                    return t;
+                })
+        );
+    }
+
+    JobCollectionOrchestrator(
+            JobSourceRepository jobSourceRepository,
+            AdapterRegistry adapterRegistry,
+            ProviderRateLimiter rateLimiter,
+            SourceHealthService sourceHealthService,
+            JobCollectionService jobCollectionService,
+            JobCollectionRunService runService,
+            JobCollectionProperties properties,
+            PlatformTransactionManager transactionManager,
+            ExecutorService executor
+    ) {
         this.jobSourceRepository = jobSourceRepository;
         this.adapterRegistry = adapterRegistry;
         this.rateLimiter = rateLimiter;
@@ -74,12 +105,7 @@ public class JobCollectionOrchestrator {
         this.runService = runService;
         this.properties = properties;
         this.txTemplate = new TransactionTemplate(transactionManager);
-        int poolSize = Math.max(1, properties.getWorkerPoolSize());
-        this.executor = Executors.newFixedThreadPool(poolSize, r -> {
-            Thread t = new Thread(r, "job-collection-worker");
-            t.setDaemon(true);
-            return t;
-        });
+        this.executor = executor;
     }
 
     /**
@@ -91,11 +117,17 @@ public class JobCollectionOrchestrator {
         if (!activeSourceIds.add(sourceId)) {
             throw new ResourceConflictException("A collection run is already in progress for source " + sourceId);
         }
+        JobCollectionRun run = null;
         try {
-            JobCollectionRun run = runService.startRun(sourceId, CollectionRunTrigger.MANUAL, Instant.now());
-            executor.submit(() -> executeAndRelease(snapshot, run.getId()));
+            run = runService.startRun(sourceId, CollectionRunTrigger.MANUAL, Instant.now());
+            final UUID runId = run.getId();
+            executor.submit(() -> executeAndRelease(snapshot, runId));
             return run;
         } catch (RuntimeException ex) {
+            if (run != null) {
+                tryMarkRunFailed(run.getId(), CollectionErrorCategories.ENQUEUE_FAILED,
+                        "Failed to enqueue collection run: " + ex.getMessage());
+            }
             activeSourceIds.remove(sourceId);
             throw ex;
         }
@@ -125,13 +157,18 @@ public class JobCollectionOrchestrator {
             if (!activeSourceIds.add(source.getId())) {
                 continue;
             }
+            JobCollectionRun run = null;
             try {
                 SourceSnapshot snapshot = toSnapshot(source);
-                JobCollectionRun run = runService.startRun(
-                        source.getId(), CollectionRunTrigger.MANUAL, Instant.now());
-                executor.submit(() -> executeAndRelease(snapshot, run.getId()));
+                run = runService.startRun(source.getId(), CollectionRunTrigger.MANUAL, Instant.now());
+                final UUID runId = run.getId();
+                executor.submit(() -> executeAndRelease(snapshot, runId));
                 started.add(run);
-            } catch (Exception ex) {
+            } catch (RuntimeException ex) {
+                if (run != null) {
+                    tryMarkRunFailed(run.getId(), CollectionErrorCategories.ENQUEUE_FAILED,
+                            "Failed to enqueue collection run: " + ex.getMessage());
+                }
                 activeSourceIds.remove(source.getId());
                 log.warn("Failed to enqueue manual collection for source={}: {}", source.getId(), ex.getMessage());
             }
@@ -147,8 +184,8 @@ public class JobCollectionOrchestrator {
         if (!activeSourceIds.add(sourceId)) {
             throw new ResourceConflictException("A collection run is already in progress for source " + sourceId);
         }
-        JobCollectionRun run = runService.startRun(sourceId, trigger, Instant.now());
         try {
+            JobCollectionRun run = runService.startRun(sourceId, trigger, Instant.now());
             return executeRun(snapshot, run.getId());
         } finally {
             activeSourceIds.remove(sourceId);
@@ -212,89 +249,121 @@ public class JobCollectionOrchestrator {
 
     private JobCollectionRun executeRun(SourceSnapshot snapshot, UUID runId) {
         Instant startedAt = Instant.now();
-        if (snapshot.tenantIdentifier() == null || snapshot.tenantIdentifier().isBlank()) {
-            String msg = "Verified ATS tenant identifier is missing; source requires manual configuration.";
-            recordFailureHealth(snapshot.jobSourceId(), null, CollectionErrorCategories.CONFIGURATION_MISSING, 0L, startedAt, msg);
-            return runService.completeRun(
-                    runId,
-                    CollectionRunStatus.FAILED,
-                    JobCollectionResult.empty(),
-                    CollectionErrorCategories.CONFIGURATION_MISSING,
-                    msg,
-                    Instant.now()
+        try {
+            if (snapshot.tenantIdentifier() == null || snapshot.tenantIdentifier().isBlank()) {
+                String msg = "Verified ATS tenant identifier is missing; source requires manual configuration.";
+                recordFailureHealth(snapshot.jobSourceId(), null, CollectionErrorCategories.CONFIGURATION_MISSING, 0L, startedAt, msg);
+                return runService.completeRun(
+                        runId,
+                        CollectionRunStatus.FAILED,
+                        JobCollectionResult.empty(),
+                        CollectionErrorCategories.CONFIGURATION_MISSING,
+                        msg,
+                        Instant.now()
+                );
+            }
+
+            Optional<JobSourceAdapter> adapterOpt = adapterRegistry.forSource(snapshot.detachedSource());
+            if (adapterOpt.isEmpty()) {
+                String msg = "No adapter registered for platform " + snapshot.platform();
+                recordFailureHealth(snapshot.jobSourceId(), null, CollectionErrorCategories.NO_ADAPTER, 0L, startedAt, msg);
+                return runService.completeRun(
+                        runId,
+                        CollectionRunStatus.FAILED,
+                        JobCollectionResult.empty(),
+                        CollectionErrorCategories.NO_ADAPTER,
+                        msg,
+                        Instant.now()
+                );
+            }
+
+            JobSourceAdapter adapter = adapterOpt.get();
+            AdapterContext context = new AdapterContext(
+                    snapshot.detachedSource(),
+                    snapshot.tenantIdentifier().trim(),
+                    startedAt,
+                    properties.getMaxResponseBytes(),
+                    rateLimiter
             );
-        }
 
-        Optional<JobSourceAdapter> adapterOpt = adapterRegistry.forSource(snapshot.detachedSource());
-        if (adapterOpt.isEmpty()) {
-            String msg = "No adapter registered for platform " + snapshot.platform();
-            recordFailureHealth(snapshot.jobSourceId(), null, CollectionErrorCategories.NO_ADAPTER, 0L, startedAt, msg);
-            return runService.completeRun(
-                    runId,
-                    CollectionRunStatus.FAILED,
-                    JobCollectionResult.empty(),
-                    CollectionErrorCategories.NO_ADAPTER,
-                    msg,
-                    Instant.now()
-            );
-        }
+            AdapterResult result = executeWithRetries(adapter, context, runId);
+            Instant completedAt = Instant.now();
 
-        JobSourceAdapter adapter = adapterOpt.get();
-        AdapterContext context = new AdapterContext(
-                snapshot.detachedSource(),
-                snapshot.tenantIdentifier().trim(),
-                startedAt,
-                properties.getMaxResponseBytes(),
-                rateLimiter
-        );
+            if (!result.success()) {
+                recordFailureHealth(
+                        snapshot.jobSourceId(),
+                        result.httpStatus(),
+                        result.errorCategory(),
+                        result.durationMs(),
+                        completedAt,
+                        result.errorMessage()
+                );
+                log.warn("Collection run failed runId={} sourceId={} platform={} category={} status={}",
+                        runId, snapshot.jobSourceId(), snapshot.platform(), result.errorCategory(), result.httpStatus());
+                return runService.completeRun(
+                        runId,
+                        CollectionRunStatus.FAILED,
+                        JobCollectionResult.empty(),
+                        result.errorCategory(),
+                        result.errorMessage(),
+                        completedAt
+                );
+            }
 
-        AdapterResult result = executeWithRetries(adapter, context, runId);
-        Instant completedAt = Instant.now();
-
-        if (!result.success()) {
-            recordFailureHealth(
+            JobCollectionResult batchResult = jobCollectionService.processSuccessfulFetch(
                     snapshot.jobSourceId(),
-                    result.httpStatus(),
-                    result.errorCategory(),
-                    result.durationMs(),
-                    completedAt,
-                    result.errorMessage()
-            );
-            log.warn("Collection run failed runId={} sourceId={} platform={} category={} status={}",
-                    runId, snapshot.jobSourceId(), snapshot.platform(), result.errorCategory(), result.httpStatus());
-            return runService.completeRun(
+                    snapshot.companySourceId(),
                     runId,
-                    CollectionRunStatus.FAILED,
-                    JobCollectionResult.empty(),
-                    result.errorCategory(),
-                    result.errorMessage(),
+                    result.payloads(),
                     completedAt
             );
+            recordSuccessHealth(snapshot.jobSourceId(), result.httpStatus(), result.durationMs(), completedAt);
+
+            CollectionRunStatus finalStatus = batchResult.recordsFailed() > 0
+                    ? CollectionRunStatus.PARTIAL
+                    : CollectionRunStatus.COMPLETED;
+            String errorCat = batchResult.recordsFailed() > 0 ? "ITEM_PROCESSING_PARTIAL" : null;
+            String errorSum = batchResult.recordsFailed() > 0
+                    ? batchResult.recordsFailed() + " item(s) failed normalization or persistence."
+                    : null;
+
+            log.info("Collection run finished runId={} sourceId={} status={} collected={} new={} updated={} failed={}",
+                    runId, snapshot.jobSourceId(), finalStatus,
+                    batchResult.recordsCollected(), batchResult.newJobs(),
+                    batchResult.recordsUpdated(), batchResult.recordsFailed());
+
+            return runService.completeRun(runId, finalStatus, batchResult, errorCat, errorSum, completedAt);
+        } catch (RuntimeException ex) {
+            Instant failedAt = Instant.now();
+            long durationMs = Math.max(0L, Duration.between(startedAt, failedAt).toMillis());
+            log.error("Unexpected runtime failure during collection runId={} sourceId={}: {}",
+                    runId, snapshot.jobSourceId(), ex.getMessage(), ex);
+            try {
+                recordFailureHealth(snapshot.jobSourceId(), null, CollectionErrorCategories.UNEXPECTED_ERROR,
+                        durationMs, failedAt, ex.getMessage());
+            } catch (RuntimeException healthEx) {
+                log.warn("Unable to record failure health for sourceId={}: {}",
+                        snapshot.jobSourceId(), healthEx.getMessage());
+            }
+            return tryMarkRunFailed(runId, CollectionErrorCategories.UNEXPECTED_ERROR, ex.getMessage());
         }
+    }
 
-        JobCollectionResult batchResult = jobCollectionService.processSuccessfulFetch(
-                snapshot.jobSourceId(),
-                snapshot.companySourceId(),
-                runId,
-                result.payloads(),
-                completedAt
-        );
-        recordSuccessHealth(snapshot.jobSourceId(), result.httpStatus(), result.durationMs(), completedAt);
-
-        CollectionRunStatus finalStatus = batchResult.recordsFailed() > 0
-                ? CollectionRunStatus.PARTIAL
-                : CollectionRunStatus.COMPLETED;
-        String errorCat = batchResult.recordsFailed() > 0 ? "ITEM_PROCESSING_PARTIAL" : null;
-        String errorSum = batchResult.recordsFailed() > 0
-                ? batchResult.recordsFailed() + " item(s) failed normalization or persistence."
-                : null;
-
-        log.info("Collection run finished runId={} sourceId={} status={} collected={} new={} updated={} failed={}",
-                runId, snapshot.jobSourceId(), finalStatus,
-                batchResult.recordsCollected(), batchResult.newJobs(),
-                batchResult.recordsUpdated(), batchResult.recordsFailed());
-
-        return runService.completeRun(runId, finalStatus, batchResult, errorCat, errorSum, completedAt);
+    private JobCollectionRun tryMarkRunFailed(UUID runId, String errorCategory, String errorSummary) {
+        try {
+            return runService.completeRun(
+                    runId,
+                    CollectionRunStatus.FAILED,
+                    JobCollectionResult.empty(),
+                    errorCategory,
+                    errorSummary,
+                    Instant.now()
+            );
+        } catch (RuntimeException dbEx) {
+            log.warn("Unable to mark collection runId={} as FAILED ({}): {}",
+                    runId, errorCategory, dbEx.getMessage());
+            return null;
+        }
     }
 
     private AdapterResult executeWithRetries(JobSourceAdapter adapter, AdapterContext context, UUID runId) {

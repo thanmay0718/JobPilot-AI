@@ -1,6 +1,8 @@
 package com.placementpilot.backend.profile.controller;
 
+import com.placementpilot.backend.profile.dto.ResumeParseDtos.ResumeParseResponse;
 import com.placementpilot.backend.profile.dto.ResumeResponse;
+import com.placementpilot.backend.profile.service.ResumeParsingService;
 import com.placementpilot.backend.profile.service.ResumeService;
 import com.placementpilot.backend.user.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -36,9 +38,11 @@ import java.util.UUID;
 public class ResumeController {
 
     private final ResumeService resumeService;
+    private final ResumeParsingService resumeParsingService;
 
-    public ResumeController(ResumeService resumeService) {
+    public ResumeController(ResumeService resumeService, ResumeParsingService resumeParsingService) {
         this.resumeService = resumeService;
+        this.resumeParsingService = resumeParsingService;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -84,5 +88,23 @@ public class ResumeController {
     ) {
         resumeService.delete(principal.getId(), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/parse")
+    @Operation(summary = "Parse an owned resume (PDF or DOCX) into structured candidate data")
+    public ResponseEntity<ResumeParseResponse> parse(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(resumeParsingService.parseOwnedResume(principal.getId(), id));
+    }
+
+    @GetMapping("/{id}/parsed")
+    @Operation(summary = "Retrieve structured parse results for an owned resume")
+    public ResponseEntity<ResumeParseResponse> getParsed(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(resumeParsingService.getParsedResult(principal.getId(), id));
     }
 }

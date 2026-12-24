@@ -60,6 +60,8 @@ All endpoints require a valid Bearer JWT access token; `userId` is derived stric
 | `GET` | `/api/v1/profile/resume` | List candidate resume metadata (internal `storageKey` omitted) |
 | `GET` | `/api/v1/profile/resume/{id}/download` | Download an owned resume binary |
 | `DELETE` | `/api/v1/profile/resume/{id}` | Delete an owned resume and its stored file |
+| `POST` | `/api/v1/profile/resume/{id}/parse` | Explicitly parse an owned PDF or DOCX resume via `ai-service/` without overwriting profile tables (`200 OK` with `parseStatus=PARSED` or `FAILED` + `errorCode`/`errorSummary`; `401` if unauthenticated; `404` if not found or owned by another user) |
+| `GET` | `/api/v1/profile/resume/{id}/parsed` | Retrieve structured parse results (skills, education, experience, projects, confidence, missing fields) for an owned resume (`200 OK`, `401` if unauthenticated, `404` if not found/owned/unparsed) |
 | `GET` | `/api/v1/profile/preferences` | Retrieve job preferences, target roles, and target locations |
 | `PUT` | `/api/v1/profile/preferences` | Update job preferences, target roles, and target locations transactionally |
 | `GET` | `/api/v1/onboarding/status` | Get backend-calculated completion percentage, completed/pending sections, and missing required fields |
@@ -137,12 +139,12 @@ All endpoints require `ROLE_ADMIN` (`401` if unauthenticated, `403` for `ROLE_US
 
 ---
 
-## 3. Planned AI Service Endpoints (`ai-service/`)
+## 3. AI Service Endpoints (`ai-service/`)
 
 - `GET /health` — Service liveness/readiness check.
-- `POST /internal/v1/resume/parse` — Extract structured skills and experience from resume text/PDF.
-- `POST /internal/v1/match/score` — Compute match score, matched/missing skills, and rationale for a candidate-job pair (or batch).
-- `POST /internal/v1/application/draft` — Generate optional tailored resume bullet suggestions or cover note for user review.
+- `POST /internal/v1/resume/parse` — Implemented (Task 1.9). Authenticated via `X-Service-Key` (`multipart/form-data`: `file`, `content_type`). Validates size/magic bytes (`PDF`/`DOCX`, rejecting legacy `.doc` with `UNSUPPORTED_FORMAT_FOR_PARSING`) and extracts structured skills, education, experiences, dates/duration, projects, confidence, and missing fields in memory without database access or PII logging.
+- `POST /internal/v1/match/score` — Planned: Compute match score, matched/missing skills, and rationale for a candidate-job pair (or batch).
+- `POST /internal/v1/application/draft` — Planned: Generate optional tailored resume bullet suggestions or cover note for user review.
 
 ---
 
@@ -164,6 +166,60 @@ All endpoints require `ROLE_ADMIN` (`401` if unauthenticated, `403` for `ROLE_US
 - `POST /api/v1/admin/jobs/expire-stale` — Execute controlled 72-hour stale-job expiration sweep.
 
 ### Authenticated User Job Discovery (`ROLE_USER` / `ROLE_ADMIN`)
-- `GET /api/v1/jobs` — Paginated active canonical jobs (`q`, `companyId`, `location`, `employmentType`, `workMode`, `postedAfter`). Excludes expired/closed jobs, raw payloads, and admin metadata.
+- `GET /api/v1/jobs` — Paginated active canonical jobs (`q`, `companyId`, `companyIds`, `location`, `locations`, `roleCategories`, `employmentType`, `workMode`, `postedAfter`, `fresherOnly`). Normalizes equivalent city names (e.g., `Bangalore` ↔ `Bengaluru`) and excludes expired/closed jobs, raw payloads, and admin metadata.
+- `GET /api/v1/jobs/eligible` — Paginated active canonical jobs filtered against the authenticated candidate's own saved `JobPreference`, `PreferredRole`s, `PreferredLocation`s, and `UserProfile` (`userId` derived strictly from JWT principal; optional `companyIds`, `postedAfter`, pagination, sorting). Returns `eligibilityStatus` (`CONFIRMED` vs `PARTIAL_UNKNOWN`), `matchedCriteria`, and `unknownCriteria`.
 - `GET /api/v1/jobs/{jobId}` — Active canonical job detail (`404` if expired/closed).
 - `GET /api/v1/jobs/filters` — Available filter enum values.
+
+### Admin Job Source Provisioning (`ROLE_ADMIN`)
+- `POST /api/v1/admin/job-sources/provision-verified` — Idempotently provisions collectable `JobSource` records for active, `VERIFIED` companies whose `CompanySource` is `active=true`, `verificationStatus` in `{VERIFIED, REDIRECTED}`, `atsPlatform` in `{GREENHOUSE, LEVER, ASHBY}`, and non-blank `atsTenantIdentifier`.
+
+Example `GET /api/v1/jobs/eligible?page=0&size=20&sort=postedAt,desc` response (`200 OK`):
+```json
+{
+  "content": [
+    {
+      "id": "b1c2d3e4-1111-2222-3333-444455556666",
+      "companyId": "a1b2c3d4-0000-1111-2222-333344445555",
+      "companyName": "Example Tech India",
+      "title": "Software Engineer - Backend",
+      "canonicalUrl": "https://boards.greenhouse.io/example/jobs/12345",
+      "roleCategory": "SDE_SOFTWARE_ENGINEER",
+      "workMode": "HYBRID",
+      "employmentType": "FULL_TIME",
+      "status": "ACTIVE",
+      "postedAt": "2026-12-20T10:00:00Z",
+      "locations": [
+        {
+          "city": "Bengaluru",
+          "state": "Karnataka",
+          "countryCode": "IN",
+          "remote": false,
+          "rawLocationText": "Bangalore, India"
+        }
+      ],
+      "experienceMinYears": null,
+      "experienceMaxYears": null,
+      "salaryMin": null,
+      "salaryMax": null,
+      "salaryCurrency": "INR",
+      "eligibilityStatus": "PARTIAL_UNKNOWN",
+      "matchedCriteria": ["ROLE_CATEGORY", "LOCATION", "WORK_MODE"],
+      "unknownCriteria": ["EXPERIENCE_UNSPECIFIED", "SALARY_UNSPECIFIED"]
+    }
+  ],
+  "pageable": {
+    "pageNumber": 0,
+    "pageSize": 20,
+    "sort": { "sorted": true, "unsorted": false, "empty": false }
+  },
+  "totalElements": 1,
+  "totalPages": 1,
+  "last": true,
+  "first": true,
+  "size": 20,
+  "number": 0,
+  "numberOfElements": 1,
+  "empty": false
+}
+```
