@@ -25,7 +25,10 @@ import java.util.Locale;
 public class JobFingerprintService {
 
     private static final String TRACKING_PARAM_PREFIXES = "utm_";
-    private static final List<String> TRACKING_PARAMS = List.of("gh_src", "gh_jid", "ref", "ref_src", "source");
+    private static final List<String> TRACKING_PARAMS = List.of(
+            "gh_src", "gh_jid", "ref", "ref_src", "source",
+            "fbclid", "gclid", "trk", "trackingid", "icid", "mc_cid", "mc_eid", "li_fat_id"
+    );
 
     public String dedupFingerprint(java.util.UUID companyId, String normalizedTitle, RoleCategory roleCategory) {
         return sha256Hex(companyId + "|" + normalizedTitle + "|" + roleCategory.name());

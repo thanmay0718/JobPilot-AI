@@ -213,7 +213,12 @@ public class JobCollectionOrchestrator {
             if (!properties.getAllowedPlatforms().contains(source.getAtsPlatform())) {
                 continue;
             }
-            if (adapterRegistry.forSource(source).isEmpty()) {
+            Optional<JobSourceAdapter> optAdapter = adapterRegistry.forSource(source);
+            if (optAdapter.isEmpty()) {
+                continue;
+            }
+            String code = optAdapter.get().providerCode();
+            if (isExplicitlyDisabled(code)) {
                 continue;
             }
             if (!sourceHealthService.isEligibleForScheduling(source, now)) {
@@ -250,19 +255,6 @@ public class JobCollectionOrchestrator {
     private JobCollectionRun executeRun(SourceSnapshot snapshot, UUID runId) {
         Instant startedAt = Instant.now();
         try {
-            if (snapshot.tenantIdentifier() == null || snapshot.tenantIdentifier().isBlank()) {
-                String msg = "Verified ATS tenant identifier is missing; source requires manual configuration.";
-                recordFailureHealth(snapshot.jobSourceId(), null, CollectionErrorCategories.CONFIGURATION_MISSING, 0L, startedAt, msg);
-                return runService.completeRun(
-                        runId,
-                        CollectionRunStatus.FAILED,
-                        JobCollectionResult.empty(),
-                        CollectionErrorCategories.CONFIGURATION_MISSING,
-                        msg,
-                        Instant.now()
-                );
-            }
-
             Optional<JobSourceAdapter> adapterOpt = adapterRegistry.forSource(snapshot.detachedSource());
             if (adapterOpt.isEmpty()) {
                 String msg = "No adapter registered for platform " + snapshot.platform();
@@ -278,15 +270,52 @@ public class JobCollectionOrchestrator {
             }
 
             JobSourceAdapter adapter = adapterOpt.get();
+            if (adapter.requiresCompanyTenant()
+                    && (snapshot.tenantIdentifier() == null || snapshot.tenantIdentifier().isBlank())) {
+                String msg = "Verified ATS tenant identifier is missing; source requires manual configuration.";
+                recordFailureHealth(snapshot.jobSourceId(), null, CollectionErrorCategories.CONFIGURATION_MISSING, 0L, startedAt, msg);
+                return runService.completeRun(
+                        runId,
+                        CollectionRunStatus.FAILED,
+                        JobCollectionResult.empty(),
+                        CollectionErrorCategories.CONFIGURATION_MISSING,
+                        msg,
+                        Instant.now()
+                );
+            }
+
+            JobCollectionProperties.ProviderSettings providerSettings = properties.settingsFor(adapter.providerCode());
+            boolean explicitlyConfigured = properties.getProviders() != null
+                    && (properties.getProviders().containsKey(adapter.providerCode())
+                        || properties.getProviders().containsKey(adapter.providerCode().toLowerCase(java.util.Locale.ROOT)));
+            if (explicitlyConfigured && !providerSettings.isEnabled()) {
+                String msg = "Provider " + adapter.providerCode() + " is disabled via configuration.";
+                log.info("Skipping disabled provider runId={} sourceId={} provider={}",
+                        runId, snapshot.jobSourceId(), adapter.providerCode());
+                return runService.completeRun(
+                        runId,
+                        CollectionRunStatus.FAILED,
+                        JobCollectionResult.empty(),
+                        CollectionErrorCategories.CONFIGURATION_MISSING,
+                        msg,
+                        Instant.now()
+                );
+            }
+
+            int effectiveMaxBytes = providerSettings.getMaxResponseBytes() > 0
+                    ? Math.min(properties.getMaxResponseBytes(), providerSettings.getMaxResponseBytes())
+                    : properties.getMaxResponseBytes();
             AdapterContext context = new AdapterContext(
                     snapshot.detachedSource(),
-                    snapshot.tenantIdentifier().trim(),
+                    snapshot.tenantIdentifier() == null ? "" : snapshot.tenantIdentifier().trim(),
                     startedAt,
-                    properties.getMaxResponseBytes(),
-                    rateLimiter
+                    effectiveMaxBytes,
+                    rateLimiter,
+                    Math.max(1, providerSettings.getMaxPagesPerRun()),
+                    Math.max(1, providerSettings.getMaxJobsPerRun())
             );
 
-            AdapterResult result = executeWithRetries(adapter, context, runId);
+            AdapterResult result = executeWithRetries(adapter, context, runId, providerSettings, explicitlyConfigured);
             Instant completedAt = Instant.now();
 
             if (!result.success()) {
@@ -366,8 +395,18 @@ public class JobCollectionOrchestrator {
         }
     }
 
-    private AdapterResult executeWithRetries(JobSourceAdapter adapter, AdapterContext context, UUID runId) {
-        int maxAttempts = Math.max(1, properties.getMaxRetries() + 1);
+    private AdapterResult executeWithRetries(
+            JobSourceAdapter adapter,
+            AdapterContext context,
+            UUID runId,
+            JobCollectionProperties.ProviderSettings providerSettings,
+            boolean explicitlyConfigured
+    ) {
+        int configuredRetries = explicitlyConfigured ? providerSettings.getMaxRetries() : properties.getMaxRetries();
+        long configuredBaseDelay = explicitlyConfigured && providerSettings.getRetryBaseDelayMs() > 0
+                ? providerSettings.getRetryBaseDelayMs()
+                : properties.getRetryBaseDelayMs();
+        int maxAttempts = Math.max(1, configuredRetries + 1);
         AdapterResult lastResult = null;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             lastResult = adapter.collect(context);
@@ -377,7 +416,7 @@ public class JobCollectionOrchestrator {
             if (!isRetryable(lastResult.errorCategory()) || attempt == maxAttempts) {
                 return lastResult;
             }
-            long backoffMs = computeBackoffWithJitterMs(attempt);
+            long backoffMs = computeBackoffWithJitterMs(attempt, configuredBaseDelay);
             log.debug("Retrying transient failure runId={} sourceId={} attempt={}/{} category={} delayMs={}",
                     runId, context.jobSource().getId(), attempt, maxAttempts, lastResult.errorCategory(), backoffMs);
             try {
@@ -404,11 +443,22 @@ public class JobCollectionOrchestrator {
                 || errorCategory.startsWith("HTTP_5");
     }
 
-    private long computeBackoffWithJitterMs(int attempt) {
-        long base = Math.max(10L, properties.getRetryBaseDelayMs());
+    private long computeBackoffWithJitterMs(int attempt, long baseDelayMs) {
+        long base = Math.max(10L, baseDelayMs);
         long exp = base * (1L << Math.min(attempt - 1, 5));
         long jitter = ThreadLocalRandom.current().nextLong(0, Math.max(1L, base / 2));
         return exp + jitter;
+    }
+
+    private boolean isExplicitlyDisabled(String providerCode) {
+        if (properties.getProviders() == null || providerCode == null) {
+            return false;
+        }
+        if (properties.getProviders().containsKey(providerCode)
+                || properties.getProviders().containsKey(providerCode.toLowerCase(java.util.Locale.ROOT))) {
+            return !properties.settingsFor(providerCode).isEnabled();
+        }
+        return false;
     }
 
     private SourceSnapshot loadAndValidateForTrigger(UUID sourceId, boolean enforceScheduleEligibility) {
@@ -418,8 +468,12 @@ public class JobCollectionOrchestrator {
             if (!source.isActive()) {
                 throw new BusinessValidationException("JobSource is disabled: " + sourceId);
             }
-            if (adapterRegistry.forSource(source).isEmpty()) {
+            Optional<JobSourceAdapter> adapterOpt = adapterRegistry.forSource(source);
+            if (adapterOpt.isEmpty()) {
                 throw new BusinessValidationException("Unsupported ATS platform for collection: " + source.getAtsPlatform());
+            }
+            if (isExplicitlyDisabled(adapterOpt.get().providerCode())) {
+                throw new BusinessValidationException("Provider is disabled via configuration: " + adapterOpt.get().providerCode());
             }
             if (enforceScheduleEligibility && !sourceHealthService.isEligibleForScheduling(source, Instant.now())) {
                 throw new BusinessValidationException("JobSource is in backoff window: " + sourceId);

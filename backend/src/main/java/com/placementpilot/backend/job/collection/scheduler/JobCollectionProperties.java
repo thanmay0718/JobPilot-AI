@@ -5,7 +5,11 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -76,4 +80,40 @@ public class JobCollectionProperties {
             AtsPlatform.LEVER,
             AtsPlatform.ASHBY
     );
+
+    /**
+     * Per-provider overrides keyed by provider code (e.g., GREENHOUSE, LEVER, ASHBY).
+     * New providers default to disabled until explicitly enabled here.
+     */
+    private Map<String, ProviderSettings> providers = new LinkedHashMap<>();
+
+    public ProviderSettings settingsFor(String providerCode) {
+        if (providerCode == null || providerCode.isBlank()) {
+            return new ProviderSettings();
+        }
+        ProviderSettings match = providers.get(providerCode.trim().toUpperCase(java.util.Locale.ROOT));
+        if (match == null) {
+            match = providers.get(providerCode.trim().toLowerCase(java.util.Locale.ROOT));
+        }
+        return match != null ? match : new ProviderSettings();
+    }
+
+    @Getter
+    @Setter
+    public static class ProviderSettings {
+        private boolean enabled = false;
+        private long pollIntervalMs = 300_000L;
+        private int requestTimeoutMs = 15_000;
+        private int maxResponseBytes = 10 * 1024 * 1024;
+        private int maxPagesPerRun = 50;
+        private int maxJobsPerRun = 500;
+        private int rateLimitPerMinute = 30;
+        private int maxRetries = 2;
+        private long retryBaseDelayMs = 1_000L;
+        private int maxConcurrentRequests = 1;
+        private int priority = 10;
+        private boolean authRequired = false;
+        private List<String> allowedHosts = new ArrayList<>();
+        private long failureCooldownSeconds = 300L;
+    }
 }

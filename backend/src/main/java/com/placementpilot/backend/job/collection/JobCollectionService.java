@@ -5,6 +5,7 @@ import com.placementpilot.backend.company.entity.CompanySource;
 import com.placementpilot.backend.job.collection.deduplication.DedupResolution;
 import com.placementpilot.backend.job.collection.deduplication.JobDeduplicationService;
 import com.placementpilot.backend.job.collection.deduplication.JobFingerprintService;
+import com.placementpilot.backend.job.collection.deduplication.SourceAuthorityPolicy;
 import com.placementpilot.backend.job.collection.ingestion.JobIngestionService;
 import com.placementpilot.backend.job.collection.ingestion.RawJobPayload;
 import com.placementpilot.backend.job.collection.normalization.JobNormalizationService;
@@ -17,6 +18,7 @@ import com.placementpilot.backend.job.entity.JobCollectionRun;
 import com.placementpilot.backend.job.entity.JobEmploymentType;
 import com.placementpilot.backend.job.entity.JobLocation;
 import com.placementpilot.backend.job.entity.JobSource;
+import com.placementpilot.backend.job.entity.JobSourceCategory;
 import com.placementpilot.backend.job.entity.JobSourceRecord;
 import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.job.entity.WorkMode;
@@ -63,10 +65,18 @@ public class JobCollectionService {
     private final JobCollectionRunRepository jobCollectionRunRepository;
     private final TransactionTemplate requiresNewTx;
     private JobMatchRepository jobMatchRepository;
+    private SourceAuthorityPolicy sourceAuthorityPolicy = new SourceAuthorityPolicy();
 
     @Autowired(required = false)
     public void setJobMatchRepository(JobMatchRepository jobMatchRepository) {
         this.jobMatchRepository = jobMatchRepository;
+    }
+
+    @Autowired(required = false)
+    public void setSourceAuthorityPolicy(SourceAuthorityPolicy sourceAuthorityPolicy) {
+        if (sourceAuthorityPolicy != null) {
+            this.sourceAuthorityPolicy = sourceAuthorityPolicy;
+        }
     }
 
     public JobCollectionService(
@@ -234,7 +244,10 @@ public class JobCollectionService {
                     : ItemOutcome.NEW_JOB;
         } else {
             canonicalJob = resolution.job();
-            boolean materiallyChanged = refreshCanonicalJob(canonicalJob, normalized, collectedAt);
+            JobSourceCategory highestExisting = findHighestExistingAuthority(canonicalJob.getId());
+            boolean materiallyChanged = refreshCanonicalJob(
+                    canonicalJob, normalized, canonicalUrl, canonicalUrlHash,
+                    jobSource.getSourceCategory(), highestExisting, collectedAt);
             canonicalJob = jobRepository.save(canonicalJob);
             syncLocations(canonicalJob, normalized.locations());
 
@@ -295,33 +308,87 @@ public class JobCollectionService {
      * non-null values with nulls, and advances {@code lastSeenAt} (and handles reposts)
      * strictly via {@link Job#recordSuccessfulObservation(Instant)}.
      */
-    private boolean refreshCanonicalJob(Job job, NormalizedJob normalized, Instant collectedAt) {
-        boolean materiallyChanged = false;
-        if (normalized.title() != null && !normalized.title().isBlank()) {
-            String newTitle = truncate(normalized.title(), 255);
-            if (!newTitle.equals(job.getTitle())) {
-                materiallyChanged = true;
+    private JobSourceCategory findHighestExistingAuthority(UUID jobId) {
+        List<JobSourceRecord> existingRecords = jobSourceRecordRepository.findByJobId(jobId);
+        JobSourceCategory best = null;
+        int bestPriority = Integer.MAX_VALUE;
+        for (JobSourceRecord rec : existingRecords) {
+            if (rec.getJobSource() == null || rec.getJobSource().getSourceCategory() == null) {
+                continue;
             }
-            job.setTitle(newTitle);
-            job.setNormalizedTitle(truncate(normalized.normalizedTitle(), 255));
+            JobSourceCategory cat = rec.getJobSource().getSourceCategory();
+            int p = sourceAuthorityPolicy.priorityOf(cat);
+            if (p < bestPriority) {
+                bestPriority = p;
+                best = cat;
+            }
+        }
+        return best;
+    }
+
+    private boolean refreshCanonicalJob(
+            Job job,
+            NormalizedJob normalized,
+            String candidateCanonicalUrl,
+            String candidateCanonicalUrlHash,
+            JobSourceCategory candidateCategory,
+            JobSourceCategory highestExistingCategory,
+            Instant collectedAt
+    ) {
+        boolean canOverwrite = sourceAuthorityPolicy.canOverwriteAuthoritativeField(
+                highestExistingCategory, candidateCategory);
+        boolean materiallyChanged = false;
+
+        // Upgrade canonical URL only when incoming source has strictly higher authority
+        // (lower numeric priority), never downgrading an official/ATS link to an aggregator URL.
+        String preferredUrl = sourceAuthorityPolicy.choosePreferredUrl(
+                job.getCanonicalUrl(), highestExistingCategory,
+                candidateCanonicalUrl, candidateCategory);
+        if (preferredUrl != null && !preferredUrl.equals(job.getCanonicalUrl())) {
+            job.setCanonicalUrl(truncate(preferredUrl, 1000));
+            if (candidateCanonicalUrlHash != null && !candidateCanonicalUrlHash.isBlank()) {
+                job.setCanonicalUrlHash(candidateCanonicalUrlHash);
+            }
+            materiallyChanged = true;
+        }
+
+        if (normalized.title() != null && !normalized.title().isBlank()) {
+            boolean titleMissing = job.getTitle() == null || job.getTitle().isBlank();
+            if (canOverwrite || titleMissing) {
+                String newTitle = truncate(normalized.title(), 255);
+                if (!newTitle.equals(job.getTitle())) {
+                    materiallyChanged = true;
+                }
+                job.setTitle(newTitle);
+                job.setNormalizedTitle(truncate(normalized.normalizedTitle(), 255));
+            }
         }
         if (normalized.description() != null && !normalized.description().isBlank()) {
-            if (!normalized.description().equals(job.getDescription())) {
-                materiallyChanged = true;
+            boolean descMissing = job.getDescription() == null || job.getDescription().isBlank();
+            if (canOverwrite || descMissing) {
+                if (!normalized.description().equals(job.getDescription())) {
+                    materiallyChanged = true;
+                }
+                job.setDescription(normalized.description());
             }
-            job.setDescription(normalized.description());
         }
         if (normalized.workMode() != null && normalized.workMode() != WorkMode.UNSPECIFIED) {
-            if (normalized.workMode() != job.getWorkMode()) {
-                materiallyChanged = true;
+            boolean wmMissing = job.getWorkMode() == null || job.getWorkMode() == WorkMode.UNSPECIFIED;
+            if (canOverwrite || wmMissing) {
+                if (normalized.workMode() != job.getWorkMode()) {
+                    materiallyChanged = true;
+                }
+                job.setWorkMode(normalized.workMode());
             }
-            job.setWorkMode(normalized.workMode());
         }
         if (normalized.employmentType() != null && normalized.employmentType() != JobEmploymentType.UNKNOWN) {
-            if (normalized.employmentType() != job.getEmploymentType()) {
-                materiallyChanged = true;
+            boolean empMissing = job.getEmploymentType() == null || job.getEmploymentType() == JobEmploymentType.UNKNOWN;
+            if (canOverwrite || empMissing) {
+                if (normalized.employmentType() != job.getEmploymentType()) {
+                    materiallyChanged = true;
+                }
+                job.setEmploymentType(normalized.employmentType());
             }
-            job.setEmploymentType(normalized.employmentType());
         }
         if (job.getPostedAt() == null && normalized.publishedAt() != null) {
             job.setPostedAt(normalized.publishedAt());

@@ -13,6 +13,32 @@ public interface JobSourceAdapter {
 
     AtsPlatform platform();
 
+    default String providerCode() {
+        return platform() != null ? platform().name() : getClass().getSimpleName();
+    }
+
+    default ProviderCategory category() {
+        return ProviderCategory.COMPANY_ATS;
+    }
+
+    /**
+     * Company-specific ATS adapters require a verified {@code company_sources.ats_tenant_identifier}.
+     * Multi-company aggregator adapters return {@code false} so no tenant is fabricated.
+     */
+    default boolean requiresCompanyTenant() {
+        return category() == ProviderCategory.COMPANY_ATS;
+    }
+
+    default ProviderDescriptor descriptor() {
+        return new ProviderDescriptor(
+                providerCode(),
+                platform(),
+                category(),
+                requiresCompanyTenant(),
+                category().defaultPriority()
+        );
+    }
+
     default boolean supports(JobSource jobSource) {
         return jobSource.getAtsPlatform() == platform();
     }
