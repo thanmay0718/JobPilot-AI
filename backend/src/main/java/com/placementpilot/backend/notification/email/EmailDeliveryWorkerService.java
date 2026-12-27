@@ -6,6 +6,7 @@ import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.matching.entity.JobMatch;
 import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationPayload;
 import com.placementpilot.backend.notification.email.EmailTemplateRenderer.RenderedEmail;
+import com.placementpilot.backend.notification.email.LoginEmailTemplateRenderer.LoginEmailPayload;
 import com.placementpilot.backend.notification.email.GmailApiClient.GmailSendResult;
 import com.placementpilot.backend.notification.email.GmailApiClient.SendOutcome;
 import com.placementpilot.backend.notification.entity.DeliveryStatus;
@@ -13,8 +14,10 @@ import com.placementpilot.backend.notification.entity.Notification;
 import com.placementpilot.backend.notification.entity.NotificationChannel;
 import com.placementpilot.backend.notification.entity.NotificationDeliveryLog;
 import com.placementpilot.backend.notification.entity.NotificationPreference;
+import com.placementpilot.backend.notification.entity.NotificationType;
 import com.placementpilot.backend.notification.repository.NotificationDeliveryLogRepository;
 import com.placementpilot.backend.notification.repository.NotificationPreferenceRepository;
+import com.placementpilot.backend.notification.service.LoginSecurityNotificationService;
 import com.placementpilot.backend.notification.service.NotificationEligibilityService;
 import com.placementpilot.backend.notification.service.QuietHoursEvaluator;
 import com.placementpilot.backend.notification.service.QuietHoursEvaluator.QuietHoursEvaluation;
@@ -58,6 +61,7 @@ public class EmailDeliveryWorkerService {
     private final NotificationEligibilityService eligibilityService;
     private final QuietHoursEvaluator quietHoursEvaluator;
     private final EmailTemplateRenderer templateRenderer;
+    private final LoginEmailTemplateRenderer loginEmailTemplateRenderer = new LoginEmailTemplateRenderer();
     private final GmailApiClient gmailApiClient;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate tx;
@@ -234,6 +238,23 @@ public class EmailDeliveryWorkerService {
         if (!isRecipientAllowed(user.getEmail())) {
             return PreparationResult.cancel("RECIPIENT_NOT_ALLOWLISTED");
         }
+
+        // Security login notifications are independent of job/match/threshold/quiet-hours rules.
+        if (notification.getNotificationType() == NotificationType.SYSTEM_ALERT
+                && notification.getIdempotencyKey() != null
+                && notification.getIdempotencyKey().startsWith(LoginSecurityNotificationService.IDEMPOTENCY_PREFIX)) {
+            LoginEmailPayload loginPayload = parseLoginPayload(notification.getPayloadJson());
+            if (loginPayload == null) {
+                return PreparationResult.cancel("INVALID_PAYLOAD");
+            }
+            String senderAddr = properties.getSenderAddress().isBlank()
+                    ? "noreply@jobpilot.local"
+                    : properties.getSenderAddress();
+            RenderedEmail rendered = loginEmailTemplateRenderer.render(
+                    loginPayload, user.getEmail(), senderAddr, properties.getSenderName());
+            return PreparationResult.ready(rendered);
+        }
+
         if (job == null || job.getStatus() != JobStatus.ACTIVE) {
             return PreparationResult.cancel("JOB_INACTIVE");
         }
@@ -353,6 +374,17 @@ public class EmailDeliveryWorkerService {
         }
         try {
             return objectMapper.readValue(json, NotificationPayload.class);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private LoginEmailPayload parseLoginPayload(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, LoginEmailPayload.class);
         } catch (Exception ex) {
             return null;
         }

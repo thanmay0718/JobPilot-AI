@@ -34,6 +34,8 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | `POST` | `/api/v1/auth/logout` | Public | Revoke submitted refresh token (`204 No Content`) |
 | `POST` | `/api/v1/auth/logout-all` | Bearer | Revoke all active refresh tokens (`204 No Content`) |
 | `GET` | `/api/v1/auth/me` | Bearer | Current user summary and roles |
+| `POST` | `/api/v1/auth/email-verification/request` | Bearer | Issue single-use expiring verification token (SHA-256 digest only, 60s cooldown, masked email) |
+| `POST` | `/api/v1/auth/email-verification/confirm` | Public | Explicitly confirm email ownership using raw token (`POST` only) |
 
 ## 3. Profile, Education, Experience, Projects, Skills & Preferences
 - `/api/v1/profile` (`GET`, `PUT`), `/api/v1/onboarding/status` (`GET`), `/api/v1/onboarding/complete` (`PUT` — validates required profile sections and marks onboarding complete)
@@ -97,7 +99,8 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | `PATCH` | `/api/v1/notifications/{notificationId}/read` | Mark alert read (idempotent) |
 | `PATCH` | `/api/v1/notifications/read-all` | Mark all alerts read (idempotent) |
 
-## 9. Health & Admin
+## 9. Dashboard, Health & Admin
+- Authenticated dashboard aggregate: `GET /api/v1/dashboard/summary` (returns `eligibleOpportunities`, `qualifiedMatches`, `unreadNotifications`, `applicationStats`, `onboardingStatus`)
 - Public health: `GET /api/v1/health`, `GET /actuator/health`
 - Admin (`ROLE_ADMIN` required): `/api/v1/admin/companies`, `/api/v1/admin/company-sources`, `/api/v1/admin/job-sources`, `/api/v1/admin/jobs`, `/api/v1/admin/discovery/**`
 

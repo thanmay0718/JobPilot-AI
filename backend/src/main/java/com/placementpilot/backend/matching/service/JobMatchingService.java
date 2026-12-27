@@ -352,11 +352,11 @@ public class JobMatchingService {
 
     private Integer resolveUserMinMatchScore(UUID userId, JobPreference pref) {
         NotificationPreference notifPref = notificationPreferenceRepository.findByUserId(userId).orElse(null);
-        if (notifPref != null && notifPref.getMinMatchScore() != null && notifPref.getMinMatchScore() > 0) {
-            return notifPref.getMinMatchScore().intValue();
-        }
-        if (pref != null && pref.getMinMatchScore() != null && pref.getMinMatchScore() > 0) {
+        if (pref != null && pref.getMinMatchScore() != null) {
             return pref.getMinMatchScore().intValue();
+        }
+        if (notifPref != null && notifPref.getMinMatchScore() != null) {
+            return notifPref.getMinMatchScore().intValue();
         }
         return null;
     }
@@ -476,10 +476,21 @@ public class JobMatchingService {
 
     @Transactional(readOnly = true)
     public Page<JobMatchResponse> listLatestMatches(UUID userId, BigDecimal minScore, Pageable pageable) {
-        Page<JobMatch> page = minScore != null
-                ? jobMatchRepository.findByUserIdAndLatestTrueAndMatchScoreGreaterThanEqualOrderByMatchScoreDesc(
-                        userId, minScore, pageable)
-                : jobMatchRepository.findByUserIdAndLatestTrueOrderByMatchScoreDesc(userId, pageable);
+        return listLatestMatches(userId, minScore, false, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<JobMatchResponse> listLatestMatches(UUID userId, BigDecimal minScore, boolean qualifiedOnly, Pageable pageable) {
+        Page<JobMatch> page;
+        if (qualifiedOnly) {
+            page = jobMatchRepository.findActiveQualifiedLatestMatches(
+                    userId, com.placementpilot.backend.matching.entity.MatchQualificationStatus.QUALIFIED, pageable);
+        } else if (minScore != null) {
+            page = jobMatchRepository.findByUserIdAndLatestTrueAndMatchScoreGreaterThanEqualOrderByMatchScoreDesc(
+                    userId, minScore, pageable);
+        } else {
+            page = jobMatchRepository.findByUserIdAndLatestTrueOrderByMatchScoreDesc(userId, pageable);
+        }
         return page.map(this::toResponseWithExplanation);
     }
 

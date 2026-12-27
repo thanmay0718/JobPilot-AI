@@ -60,7 +60,7 @@ public class JobPreferenceService {
     public JobPreferencesResponse getPreferences(UUID userId) {
         JobPreference pref = jobPreferenceRepository.findByUserId(userId).orElse(null);
         List<PreferredRoleDto> roles = preferredRoleRepository.findByUserIdOrderByPriorityRankAsc(userId).stream()
-                .map(r -> new PreferredRoleDto(r.getRoleCategory(), r.getPriorityRank()))
+                .map(r -> new PreferredRoleDto(r.getRoleCategory(), r.getCustomRoleLabel(), r.getPriorityRank()))
                 .toList();
         List<PreferredLocationDto> locations = preferredLocationRepository.findByUserId(userId).stream()
                 .map(l -> new PreferredLocationDto(l.getCity(), l.getState(), l.getCountryCode(), l.isRemoteRegion()))
@@ -120,6 +120,7 @@ public class JobPreferenceService {
                 PreferredRole role = new PreferredRole();
                 role.setUser(user);
                 role.setRoleCategory(dto.roleCategory());
+                role.setCustomRoleLabel(dto.customRoleLabel());
                 role.setPriorityRank(dto.priorityRank());
                 preferredRoleRepository.save(role);
             }
@@ -158,10 +159,17 @@ public class JobPreferenceService {
         if (roles == null) {
             return;
         }
-        Set<RoleCategory> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (PreferredRoleDto role : roles) {
-            if (!seen.add(role.roleCategory())) {
-                throw new BusinessValidationException("Duplicate preferred role: " + role.roleCategory());
+            if (role.roleCategory() == null && role.customRoleLabel() == null) {
+                throw new BusinessValidationException("Preferred role requires either roleCategory or customRoleLabel.");
+            }
+            String key = role.roleCategory() != null
+                    ? "CAT:" + role.roleCategory().name()
+                    : "CUSTOM:" + role.customRoleLabel().toLowerCase(Locale.ROOT);
+            if (!seen.add(key)) {
+                throw new BusinessValidationException("Duplicate preferred role: "
+                        + (role.roleCategory() != null ? role.roleCategory() : role.customRoleLabel()));
             }
         }
     }

@@ -73,6 +73,10 @@ export function PersonalStep({
       setError('Please enter your full name.');
       return;
     }
+    if (!phoneNumber.trim()) {
+      setError('Phone number is required to complete your profile.');
+      return;
+    }
     const gradNum = graduationYear.trim() ? Number(graduationYear.trim()) : null;
     if (gradNum !== null && (!Number.isInteger(gradNum) || gradNum < 1990 || gradNum > 2050)) {
       setError('Graduation year must be between 1990 and 2050.');
@@ -125,8 +129,8 @@ export function PersonalStep({
             <input id="p-name" className="jp-input" value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={150} />
           </div>
           <div className="jp-field">
-            <label htmlFor="p-phone" className="jp-field__label">Phone number (optional)</label>
-            <input id="p-phone" className="jp-input" placeholder="+91 98765 43210" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
+            <label htmlFor="p-phone" className="jp-field__label">Phone number *</label>
+            <input id="p-phone" className="jp-input" placeholder="+91 98765 43210" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} required />
           </div>
         </div>
 

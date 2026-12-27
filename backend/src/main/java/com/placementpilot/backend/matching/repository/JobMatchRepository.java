@@ -29,6 +29,36 @@ public interface JobMatchRepository extends JpaRepository<JobMatch, UUID> {
             Pageable pageable
     );
 
+    @Query("""
+            SELECT COUNT(DISTINCT m.job.id)
+              FROM JobMatch m
+             WHERE m.user.id = :userId
+               AND m.latest = true
+               AND m.stale = false
+               AND m.qualificationStatus = :status
+               AND m.job.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+            """)
+    long countActiveQualifiedLatestMatches(
+            @Param("userId") UUID userId,
+            @Param("status") MatchQualificationStatus status
+    );
+
+    @Query("""
+            SELECT m
+              FROM JobMatch m
+             WHERE m.user.id = :userId
+               AND m.latest = true
+               AND m.stale = false
+               AND m.qualificationStatus = :status
+               AND m.job.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+             ORDER BY m.matchScore DESC, m.generatedAt DESC
+            """)
+    Page<JobMatch> findActiveQualifiedLatestMatches(
+            @Param("userId") UUID userId,
+            @Param("status") MatchQualificationStatus status,
+            Pageable pageable
+    );
+
     List<JobMatch> findByUserIdAndJobIdOrderByGeneratedAtDesc(UUID userId, UUID jobId);
 
     Page<JobMatch> findByLatestTrueAndStaleTrue(Pageable pageable);

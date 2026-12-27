@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/client';
+import type { OnboardingStatusResponse } from '../../api/models';
 import { authApi } from '../../api/services';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/ui/Button';
@@ -10,7 +11,7 @@ export function LoginScreen({
   onGoRegister,
   onGoWelcome,
 }: {
-  onSuccess: (onboardingCompleted: boolean) => void;
+  onSuccess: (status: OnboardingStatusResponse | null) => void;
   onGoRegister: () => void;
   onGoWelcome: () => void;
 }) {
@@ -38,7 +39,7 @@ export function LoginScreen({
     try {
       const auth = await authApi.login({ email: trimmedEmail, password });
       const status = await setSessionFromAuth(auth);
-      onSuccess(Boolean(status?.onboardingCompleted));
+      onSuccess(status);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 401) {

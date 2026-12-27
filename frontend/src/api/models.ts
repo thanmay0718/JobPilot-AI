@@ -126,7 +126,8 @@ export type RoleCategory =
 export type RemotePreference = 'ONSITE_ONLY' | 'HYBRID' | 'REMOTE_ONLY' | 'ANY';
 
 export interface PreferredRoleDto {
-  roleCategory: RoleCategory;
+  roleCategory?: RoleCategory | null;
+  customRoleLabel?: string | null;
   priorityRank: number;
 }
 
@@ -235,4 +236,112 @@ export interface FullProfileResponse {
   resumes?: ResumeResponse[];
   preferences?: JobPreferencesResponse | null;
   onboardingStatus?: OnboardingStatusResponse | null;
+}
+
+export interface ApplicationStatisticsResponse {
+  totalSavedJobs: number;
+  totalSubmitted: number;
+  underReview: number;
+  shortlisted: number;
+  assessmentsPending: number;
+  interviewsScheduled: number;
+  interviewsCompleted: number;
+  offersReceived: number;
+  offersAccepted: number;
+  offersDeclined: number;
+  rejections: number;
+  withdrawals: number;
+  upcomingInterviews: number;
+  upcomingFollowUps: number;
+  submittedToday: number;
+  submittedThisWeek: number;
+  submittedThisMonth: number;
+  averageMatchScore: number | null;
+  applicationToShortlistRate: number;
+  applicationToInterviewRate: number;
+  applicationToOfferRate: number;
+  offerAcceptanceRate: number;
+}
+
+export interface DashboardSummaryResponse {
+  eligibleOpportunities: number;
+  qualifiedMatches: number;
+  unreadNotifications: number;
+  applicationStats: ApplicationStatisticsResponse;
+  onboardingStatus: OnboardingStatusResponse;
+}
+
+export interface JobMatchItem {
+  id: string;
+  jobId: string;
+  jobTitle?: string;
+  companyName?: string;
+  jobStatus?: string;
+  applicationUrl?: string;
+  location?: string | null;
+  workMode?: string | null;
+  workModeFit?: string | null;
+  employmentType?: string | null;
+  matchScore: number;
+  confidenceLevel: string;
+  qualificationStatus: string;
+  qualificationReason?: string | null;
+  stale: boolean;
+  latest: boolean;
+  skills?: {
+    matchedRequired?: string[];
+    missingRequired?: string[];
+    matchedPreferred?: string[];
+    missingPreferred?: string[];
+  };
+  explanation?: {
+    summary?: string | null;
+    matchedSkillsSummary?: string | null;
+    missingSkillsSummary?: string | null;
+    eligibilityNotes?: string | null;
+  } | null;
+  generatedAt: string;
+}
+
+export interface EmailVerificationRequestResult {
+  status: string;
+  maskedEmail: string;
+  liveDeliveryEnabled: boolean;
+  expiresAt: string | null;
+  message: string;
+}
+
+export interface ApplicationItem {
+  id: string;
+  jobId: string;
+  status: string;
+  appliedAt: string | null;
+  snapshotJobTitle: string | null;
+  snapshotCompanyName: string | null;
+  snapshotLocation: string | null;
+  snapshotMatchScore: number | null;
+  updatedAt: string;
+}
+
+export interface InterviewRoundItem {
+  id: string;
+  applicationId: string;
+  jobTitle: string | null;
+  companyName: string | null;
+  roundNumber: number;
+  roundType: string;
+  title: string;
+  status: string;
+  mode: string;
+  scheduledAt: string | null;
+  timezone: string;
+  meetingUrl: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  read: boolean;
+  createdAt: string;
 }

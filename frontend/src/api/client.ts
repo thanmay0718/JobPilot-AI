@@ -44,24 +44,29 @@ export class ApiError extends Error {
 
 interface TokenBridge {
   getAccessToken: () => string | null;
-  refreshSession: () => Promise<string | null>;
+  getGeneration: () => number;
+  refreshSession: (expectedGen: number) => Promise<string | null>;
 }
 
 let bridge: TokenBridge | null = null;
-let inFlightRefresh: Promise<string | null> | null = null;
+let inFlightRefresh: { gen: number; promise: Promise<string | null> } | null = null;
 
 export function registerTokenBridge(next: TokenBridge | null) {
   bridge = next;
+  inFlightRefresh = null;
 }
 
-async function runSingleFlightRefresh(): Promise<string | null> {
-  if (!bridge) return null;
-  if (!inFlightRefresh) {
-    inFlightRefresh = bridge.refreshSession().finally(() => {
-      inFlightRefresh = null;
+async function runSingleFlightRefresh(expectedGen: number): Promise<string | null> {
+  if (!bridge || bridge.getGeneration() !== expectedGen) return null;
+  if (!inFlightRefresh || inFlightRefresh.gen !== expectedGen) {
+    const promise = bridge.refreshSession(expectedGen).finally(() => {
+      if (inFlightRefresh?.promise === promise) {
+        inFlightRefresh = null;
+      }
     });
+    inFlightRefresh = { gen: expectedGen, promise };
   }
-  return inFlightRefresh;
+  return inFlightRefresh.promise;
 }
 
 export interface RequestOptions {
@@ -78,6 +83,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const url = `${API_BASE_URL}${path}`;
   const headers = new Headers();
 
+  const requestGen = auth && bridge ? bridge.getGeneration() : -1;
   if (auth && bridge) {
     const token = bridge.getAccessToken();
     if (token) {
@@ -109,8 +115,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   window.clearTimeout(timer);
 
   if (response.status === 401 && auth && !_retried && bridge) {
-    const refreshed = await runSingleFlightRefresh();
-    if (refreshed) {
+    if (bridge.getGeneration() !== requestGen) {
+      throw new ApiError(401, 'Your session changed. Please try again.');
+    }
+    const refreshed = await runSingleFlightRefresh(requestGen);
+    if (refreshed && bridge.getGeneration() === requestGen) {
       return apiRequest<T>(path, { ...options, _retried: true });
     }
   }

@@ -30,8 +30,11 @@ public class PreferredRole extends BaseCreatedEntity {
     private User user;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "role_category", nullable = false, length = 60)
+    @Column(name = "role_category", length = 60)
     private RoleCategory roleCategory;
+
+    @Column(name = "custom_role_label", length = 120)
+    private String customRoleLabel;
 
     @Column(name = "priority_rank", nullable = false)
     private Short priorityRank = 1;

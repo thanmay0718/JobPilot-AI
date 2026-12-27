@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from './auth/AuthContext';
+import { useAuth, resolveOnboardingRoute } from './auth/AuthContext';
 import { Button } from './components/ui/Button';
 import { Modal, ToastRegion, type ToastMessage } from './components/ui/Overlays';
-import { Badge, EmptyState, ProgressBar } from './components/ui/Primitives';
+import { EmptyState } from './components/ui/Primitives';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { RegisterScreen } from './features/auth/RegisterScreen';
 import { WelcomeScreen } from './features/auth/WelcomeScreen';
+import { DashboardPage } from './features/dashboard/DashboardPage';
 import { EducationStep } from './features/onboarding/EducationStep';
 import { PersonalStep } from './features/onboarding/PersonalStep';
 import { PreferencesStep } from './features/onboarding/PreferencesStep';
@@ -19,7 +20,7 @@ import { getFirstName, getInitials, usePathname } from './routing/usePathname';
 import { NAV_ITEMS, type NavRouteId } from './types/navigation';
 
 export function App() {
-  const { user, isAuthenticated, onboardingStatus, logout } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
   const { pathname, direction, navigate } = usePathname();
   const [navRoute, setNavRoute] = useState<NavRouteId>('overview');
   const [commandOpen, setCommandOpen] = useState(false);
@@ -75,7 +76,7 @@ export function App() {
     if (pathname === '/login') {
       return (
         <LoginScreen
-          onSuccess={(done) => navigate(done ? '/overview' : '/onboarding/welcome', { replace: true })}
+          onSuccess={(status) => navigate(resolveOnboardingRoute(status), { replace: true })}
           onGoRegister={() => navigate('/register', { direction: 'forward' })}
           onGoWelcome={() => navigate('/', { direction: 'back' })}
         />
@@ -181,9 +182,8 @@ export function App() {
     );
   }
 
-  // Protected Overview landing (real authenticated user data only, zero synthetic stats).
+  // Protected Overview landing — real personalized dashboard.
   const activeNav = NAV_ITEMS.find((i) => i.id === navRoute) ?? NAV_ITEMS[0]!;
-  const completionPct = onboardingStatus?.profileCompletionPercentage ?? 0;
 
   return (
     <AppShell
@@ -197,40 +197,10 @@ export function App() {
       onNotify={(msg) => pushToast(msg)}
     >
       {navRoute === 'overview' ? (
-        <div className="jp-reveal">
-          <div className="jp-hero-row">
-            <div>
-              <h2 className="jp-page-title">Welcome, {firstName}.</h2>
-              <p className="jp-page-subtitle">
-                Your JobPilot AI workspace is ready. Signed in as {user?.email}.
-              </p>
-            </div>
-            <div className="jp-row">
-              {!onboardingStatus?.onboardingCompleted ? (
-                <Button variant="primary" onClick={() => navigate('/onboarding/personal')}>
-                  Continue onboarding
-                </Button>
-              ) : (
-                <Button variant="secondary" onClick={() => navigate('/onboarding/review')}>
-                  Review profile
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <div className="jp-card" style={{ maxWidth: 560 }}>
-            <div className="jp-row-between" style={{ marginBottom: 10 }}>
-              <span style={{ fontSize: 'var(--text-support)', fontWeight: 500 }}>Profile completeness</span>
-              <Badge tone={onboardingStatus?.onboardingCompleted ? 'positive' : 'accent'}>
-                {onboardingStatus?.onboardingCompleted ? 'Onboarding complete' : 'In progress'}
-              </Badge>
-            </div>
-            <ProgressBar value={completionPct} tone={onboardingStatus?.onboardingCompleted ? 'positive' : 'accent'} />
-            <p style={{ marginTop: 10, fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>
-              {completionPct}% complete (verified by server). Live job feeds, matching breakdown, and application tracking views are scheduled next.
-            </p>
-          </div>
-        </div>
+        <DashboardPage
+          onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
+          onNotify={pushToast}
+        />
       ) : (
         <div className="jp-reveal">
           <EmptyState

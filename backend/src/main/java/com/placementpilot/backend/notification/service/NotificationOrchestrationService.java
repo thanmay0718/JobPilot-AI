@@ -488,7 +488,7 @@ public class NotificationOrchestrationService {
                     JobMatch match = notification.getJobMatch();
                     NotificationPreference pref = preferenceRepository.findByUserId(user.getId()).orElse(null);
 
-                    String cancelReason = findCancellationReason(user, job, match, entry.getChannel(), pref, now);
+                    String cancelReason = findCancellationReason(notification, user, job, match, entry.getChannel(), pref, now);
                     if (cancelReason != null) {
                         entry.setDeliveryStatus(DeliveryStatus.CANCELLED);
                         entry.setCancelledReason(cancelReason);
@@ -567,6 +567,7 @@ public class NotificationOrchestrationService {
     }
 
     private String findCancellationReason(
+            Notification notification,
             User user,
             Job job,
             JobMatch match,
@@ -576,6 +577,16 @@ public class NotificationOrchestrationService {
     ) {
         if (user == null || user.getAccountStatus() != AccountStatus.ACTIVE) {
             return "USER_INACTIVE";
+        }
+        // Email-only login security notifications do NOT require a Job, JobMatch, or job threshold.
+        if (notification != null
+                && notification.getNotificationType() == com.placementpilot.backend.notification.entity.NotificationType.SYSTEM_ALERT
+                && notification.getIdempotencyKey() != null
+                && notification.getIdempotencyKey().startsWith(LoginSecurityNotificationService.IDEMPOTENCY_PREFIX)) {
+            if (!user.isEmailVerified() || user.getEmail() == null || user.getEmail().isBlank()) {
+                return "EMAIL_UNVERIFIED";
+            }
+            return null;
         }
         if (job == null || job.getStatus() != JobStatus.ACTIVE) {
             return "JOB_INACTIVE";

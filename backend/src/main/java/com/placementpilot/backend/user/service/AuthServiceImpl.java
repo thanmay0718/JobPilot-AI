@@ -22,6 +22,9 @@ import com.placementpilot.backend.user.repository.UserRepository;
 import com.placementpilot.backend.user.repository.UserRoleRepository;
 import com.placementpilot.backend.user.security.CustomUserDetails;
 import com.placementpilot.backend.user.security.JwtService;
+import com.placementpilot.backend.notification.service.LoginSecurityNotificationService.LoginSucceededEvent;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -52,6 +55,12 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final AuthenticationManager authenticationManager;
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
 
     public AuthServiceImpl(
             UserRepository userRepository,
@@ -154,6 +163,16 @@ public class AuthServiceImpl implements AuthService {
         String accessToken = jwtService.generateAccessToken(user.getId(), roles);
         RefreshTokenService.IssuedRefreshToken refreshToken =
                 refreshTokenService.issueNewTokenFamily(user, deviceInfo);
+
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new LoginSucceededEvent(
+                    UUID.randomUUID(),
+                    user.getId(),
+                    fullName,
+                    user.getLastLoginAt(),
+                    deviceInfo
+            ));
+        }
 
         return new AuthResponse(
                 accessToken,

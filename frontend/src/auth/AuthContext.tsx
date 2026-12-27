@@ -51,16 +51,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     commitSession(EMPTY_SESSION);
   }, [commitSession]);
 
-  const refreshSession = useCallback(async (): Promise<string | null> => {
+  const refreshSession = useCallback(async (expectedGen: number): Promise<string | null> => {
+    if (generationRef.current !== expectedGen) {
+      return null;
+    }
     const rt = sessionRef.current.refreshToken;
-    const gen = generationRef.current;
     if (!rt) {
       clearLocalSession();
       return null;
     }
     try {
       const refreshed = await rawRefreshToken(rt);
-      if (generationRef.current !== gen) {
+      if (generationRef.current !== expectedGen) {
         return null;
       }
       commitSession({
@@ -71,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       return refreshed.accessToken;
     } catch {
-      if (generationRef.current === gen) {
+      if (generationRef.current === expectedGen) {
         clearLocalSession();
       }
       return null;
@@ -81,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     registerTokenBridge({
       getAccessToken: () => sessionRef.current.accessToken,
+      getGeneration: () => generationRef.current,
       refreshSession,
     });
     return () => registerTokenBridge(null);
@@ -161,4 +164,20 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
+}
+
+/**
+ * Maps backend-reported onboarding status to the exact next incomplete step.
+ * Never fabricates completion state or treats a missing status as completed.
+ */
+export function resolveOnboardingRoute(status: OnboardingStatusResponse | null | undefined): string {
+  if (!status) return '/onboarding/welcome';
+  if (status.onboardingCompleted) return '/overview';
+  const pending = status.pendingSections ?? [];
+  if (pending.includes('PERSONAL_INFO')) return '/onboarding/personal';
+  if (pending.includes('EDUCATION')) return '/onboarding/education';
+  if (pending.includes('SKILLS')) return '/onboarding/skills';
+  if (pending.includes('JOB_PREFERENCES')) return '/onboarding/preferences';
+  if (pending.includes('RESUME')) return '/onboarding/resume';
+  return '/onboarding/review';
 }

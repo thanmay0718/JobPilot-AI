@@ -195,6 +195,7 @@ public class JobQueryService {
 
         List<RoleCategory> roleCategories = preferredRoles.stream()
                 .map(PreferredRole::getRoleCategory)
+                .filter(rc -> rc != null)
                 .distinct()
                 .toList();
 
@@ -249,6 +250,7 @@ public class JobQueryService {
 
         List<RoleCategory> roleCategories = preferredRoles.stream()
                 .map(PreferredRole::getRoleCategory)
+                .filter(rc -> rc != null)
                 .distinct()
                 .toList();
 

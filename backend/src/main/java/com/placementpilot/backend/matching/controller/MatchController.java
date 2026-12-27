@@ -56,9 +56,10 @@ public class MatchController {
     public ResponseEntity<Page<JobMatchResponse>> listLatest(
             @AuthenticationPrincipal CustomUserDetails principal,
             @RequestParam(required = false) BigDecimal minScore,
+            @RequestParam(required = false, defaultValue = "false") boolean qualifiedOnly,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(jobMatchingService.listLatestMatches(principal.getId(), minScore, pageable));
+        return ResponseEntity.ok(jobMatchingService.listLatestMatches(principal.getId(), minScore, qualifiedOnly, pageable));
     }
 
     @GetMapping("/{matchId}")
