@@ -145,6 +145,10 @@ class EndToEndAutomationPipelineIntegrationTest {
     void tearDown() {
         gmailProperties.setEnabled(false);
         gmailProperties.setDryRun(true);
+        gmailProperties.setClientId("");
+        gmailProperties.setClientSecret("");
+        gmailProperties.setRefreshToken("");
+        gmailProperties.setRecipientAllowlist(List.of());
     }
 
     @Test
@@ -242,28 +246,87 @@ class EndToEndAutomationPipelineIntegrationTest {
         assertThat(jobMatchRepository.findByUserIdAndJobIdOrderByGeneratedAtDesc(user.getId(), job.getId())).hasSize(1);
         assertThat(deliveryLogRepository.findByNotificationIdOrderByCreatedAtAsc(notification.getId())).hasSize(1);
 
-        // === CYCLE 3: Resume re-parse -> match re-evaluated, history=2, STILL 1 notification ===
-        // Re-parsing marks match1 stale, so revalidation cancels the stale pending delivery for match1
-        // rather than sending an outdated score.
+        // === CYCLE 3: Resume re-parse -> match1 stale -> match2 (94.50%, missing Kubernetes) ===
+        // First revalidate cancels stale pending delivery with MATCH_STALE so stale data is never sent.
         Resume resume = resumeRepository.findByUserIdAndPrimaryTrue(user.getId()).orElseThrow();
         ResumeParseResult pr = resumeParseResultRepository.findByResumeId(resume.getId()).orElseThrow();
         pr.setParsedAt(t0.plusSeconds(120));
         resumeParseResultRepository.saveAndFlush(pr);
         jobMatchingService.markStaleForUser(user.getId());
 
+        when(aiMatchingClient.scoreMatch(any())).thenReturn(AiMatchResult.success(new AiMatchScorePayload(
+                "v1.0.0-deterministic",
+                new BigDecimal("96.00"),
+                new BigDecimal("92.00"),
+                new BigDecimal("100.00"),
+                new BigDecimal("100.00"),
+                "HIGH",
+                "MATCHED", "MATCHED", "MATCHED", "UNKNOWN",
+                new SkillComparisonDto(List.of("Java", "Spring Boot", "PostgreSQL", "Docker"), List.of("Kubernetes"), List.of(), List.of()),
+                List.of(new FactorResultDto("SKILLS", 55.0, "MATCHED", 92.0, "Matched required skills.")),
+                List.of(),
+                "Updated strong match after resume update.",
+                "Required matched: Java, Spring Boot, PostgreSQL, Docker",
+                "Required missing: Kubernetes",
+                "Experience: MATCHED | Location: MATCHED"
+        )));
+
         AutoMatchingService.Outcome matchOutcome3 = autoMatchingService.evaluatePair(
                 user.getId(), job.getId(), new AutoMatchingService.Counters());
         assertThat(matchOutcome3).isEqualTo(AutoMatchingService.Outcome.CALCULATED);
         assertThat(jobMatchRepository.findByUserIdAndJobIdOrderByGeneratedAtDesc(user.getId(), job.getId())).hasSize(2);
 
+        // Stale pending delivery is cancelled first, then recovered for match2 in the SAME runCycle!
+        // === CYCLE 4: Safe recovery refreshes existing notification & restores PENDING ===
         notificationOrchestrationService.runCycle(t0.plusSeconds(120));
-        assertThat(notificationRepository.findByIdempotencyKey(notifKey)).isPresent();
-        assertThat(deliveryLogRepository.findByNotificationIdOrderByCreatedAtAsc(notification.getId())).hasSize(1);
 
-        NotificationDeliveryLog afterReparse = deliveryLogRepository.findById(emailLog.getId()).orElseThrow();
-        assertThat(afterReparse.getDeliveryStatus()).isEqualTo(DeliveryStatus.CANCELLED);
-        assertThat(afterReparse.getCancelledReason()).isEqualTo("MATCH_STALE");
+        Notification recoveredNotif = notificationRepository.findByIdempotencyKey(notifKey).orElseThrow();
+        assertThat(recoveredNotif.getId()).isEqualTo(notification.getId());
+        assertThat(recoveredNotif.getTitle()).contains("96%");
+        assertThat(recoveredNotif.getBody()).contains("Kubernetes").doesNotContain("Docker\n");
+        assertThat(deliveryLogRepository.findByNotificationIdOrderByCreatedAtAsc(recoveredNotif.getId())).hasSize(1);
+
+        NotificationDeliveryLog recoveredEmail = deliveryLogRepository.findById(emailLog.getId()).orElseThrow();
+        assertThat(recoveredEmail.getDeliveryStatus()).isEqualTo(DeliveryStatus.PENDING);
+        assertThat(recoveredEmail.getCancelledReason()).isNull();
+        assertThat(recoveredEmail.getAttemptCount()).isZero();
+
+        // Dry-run executes against recovered PENDING delivery with zero real Gmail calls.
+        EmailDeliveryRunSummary drySum2 = emailDeliveryWorkerService.runCycle(t0.plusSeconds(125));
+        assertThat(drySum2.prepared()).isGreaterThanOrEqualTo(1);
+        assertThat(drySum2.accepted()).isZero();
         verifyNoInteractions(gmailApiClient);
+
+        // === CYCLE 5: Simulate Gmail acceptance -> resume updated again -> NEVER resend! ===
+        gmailProperties.setDryRun(false);
+        gmailProperties.setClientId("synthetic-e2e-client-id");
+        gmailProperties.setClientSecret("synthetic-e2e-client-secret");
+        gmailProperties.setRefreshToken("synthetic-e2e-refresh-token");
+        gmailProperties.setRecipientAllowlist(List.of(user.getEmail()));
+        when(gmailApiClient.sendRawMessage(any())).thenReturn(
+                new GmailApiClient.GmailSendResult(GmailApiClient.SendOutcome.ACCEPTED, "gmail-e2e-msg-1", null, null, null));
+        EmailDeliveryRunSummary liveSim = emailDeliveryWorkerService.runCycle(t0.plusSeconds(130));
+        assertThat(liveSim.accepted()).isGreaterThanOrEqualTo(1);
+
+        NotificationDeliveryLog sentLog = deliveryLogRepository.findById(emailLog.getId()).orElseThrow();
+        assertThat(sentLog.getDeliveryStatus()).isEqualTo(DeliveryStatus.SENT);
+        assertThat(sentLog.getProviderMessageId()).isEqualTo("gmail-e2e-msg-1");
+        assertThat(sentLog.getAttemptCount()).isEqualTo((short) 1);
+
+        // Update resume a 3rd time -> match #3 created -> notification stays untouched & SENT.
+        pr.setParsedAt(t0.plusSeconds(240));
+        resumeParseResultRepository.saveAndFlush(pr);
+        jobMatchingService.markStaleForUser(user.getId());
+        autoMatchingService.evaluatePair(user.getId(), job.getId(), new AutoMatchingService.Counters());
+        assertThat(jobMatchRepository.findByUserIdAndJobIdOrderByGeneratedAtDesc(user.getId(), job.getId())).hasSize(3);
+
+        notificationOrchestrationService.runCycle(t0.plusSeconds(240));
+        NotificationDeliveryLog stillSent = deliveryLogRepository.findById(emailLog.getId()).orElseThrow();
+        assertThat(stillSent.getDeliveryStatus()).isEqualTo(DeliveryStatus.SENT);
+        assertThat(stillSent.getProviderMessageId()).isEqualTo("gmail-e2e-msg-1");
+        assertThat(stillSent.getAttemptCount()).isEqualTo((short) 1);
+        assertThat(deliveryLogRepository.findByNotificationIdOrderByCreatedAtAsc(recoveredNotif.getId())).hasSize(1);
+        gmailProperties.setRecipientAllowlist(List.of());
     }
 
     private User seedSyntheticCandidate(String suffix) {

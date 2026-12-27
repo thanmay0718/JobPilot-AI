@@ -1,0 +1,804 @@
+/* JobPilot AI — Reusable UI Components (Black-First Dimensional System) */
+
+/* ---------- Buttons ---------- */
+.jp-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-size: var(--text-support);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--dur-hover) var(--ease-spring),
+    border-color var(--dur-hover) var(--ease-spring),
+    color var(--dur-hover) var(--ease-spring),
+    transform var(--dur-press) var(--ease-spring),
+    box-shadow var(--dur-hover) var(--ease-spring);
+}
+
+.jp-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.jp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.jp-btn--sm {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-label);
+}
+
+.jp-btn--lg {
+  height: 46px;
+  padding: 0 var(--space-6);
+  font-size: var(--text-body);
+}
+
+.jp-btn--icon {
+  width: 38px;
+  padding: 0;
+}
+
+.jp-btn--primary {
+  background: var(--text-primary);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, var(--shadow-sm);
+}
+
+.jp-btn--primary:hover:not(:disabled) {
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(255, 255, 255, 0.14);
+}
+
+.jp-btn--accent {
+  background: var(--accent-primary);
+  color: #ffffff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset, 0 4px 16px rgba(10, 132, 255, 0.28);
+}
+
+.jp-btn--accent:hover:not(:disabled) {
+  background: var(--accent-primary-hover);
+}
+
+.jp-btn--secondary {
+  background: var(--surface-elevated);
+  border-color: var(--border-elevated);
+  color: var(--text-primary);
+}
+
+.jp-btn--secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.jp-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.jp-btn--ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.jp-btn--destructive {
+  background: var(--accent-negative-soft);
+  border-color: rgba(255, 69, 58, 0.32);
+  color: #ff6961;
+}
+
+.jp-btn--destructive:hover:not(:disabled) {
+  background: rgba(255, 69, 58, 0.22);
+  border-color: rgba(255, 69, 58, 0.5);
+}
+
+/* ---------- Inputs & Form Fields ---------- */
+.jp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jp-field__label {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.jp-field__hint {
+  font-size: var(--text-label);
+  color: var(--text-muted);
+}
+
+.jp-field__error {
+  font-size: var(--text-label);
+  color: #ff6961;
+}
+
+.jp-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.jp-input-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--text-muted);
+  display: flex;
+  pointer-events: none;
+}
+
+.jp-input,
+.jp-select,
+.jp-textarea {
+  width: 100%;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--text-support);
+  padding: 0 var(--space-3);
+  height: 40px;
+  transition:
+    border-color var(--dur-hover) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-spring),
+    box-shadow var(--dur-hover) var(--ease-spring);
+}
+
+.jp-input::placeholder,
+.jp-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.jp-input:hover:not(:disabled),
+.jp-select:hover:not(:disabled),
+.jp-textarea:hover:not(:disabled) {
+  border-color: var(--border-elevated);
+}
+
+.jp-input:focus,
+.jp-select:focus,
+.jp-textarea:focus {
+  outline: none;
+  background: var(--surface-elevated);
+  border-color: var(--border-focus);
+  box-shadow: var(--shadow-ring-focus);
+}
+
+.jp-input--with-icon {
+  padding-left: 36px;
+}
+
+.jp-input--error {
+  border-color: rgba(255, 69, 58, 0.7);
+}
+
+.jp-textarea {
+  min-height: 92px;
+  padding: var(--space-3);
+  resize: vertical;
+}
+
+/* ---------- Toggle Switch ---------- */
+.jp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+  font-size: var(--text-support);
+  color: var(--text-primary);
+}
+
+.jp-switch__track {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-active);
+  border: 1px solid var(--border-subtle);
+  transition: background-color var(--dur-hover) var(--ease-spring), border-color var(--dur-hover) var(--ease-spring);
+}
+
+.jp-switch__track[data-checked="true"] {
+  background: var(--accent-positive);
+  border-color: var(--accent-positive);
+}
+
+.jp-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur-hover) var(--ease-spring);
+}
+
+.jp-switch__track[data-checked="true"] .jp-switch__thumb {
+  transform: translate3d(18px, 0, 0);
+}
+
+/* ---------- Checkbox & Radio ---------- */
+.jp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-support);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.jp-check input {
+  accent-color: var(--accent-primary);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+/* ---------- Segmented Control ---------- */
+.jp-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.jp-segmented__item {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--text-label);
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover) var(--ease-spring),
+    color var(--dur-hover) var(--ease-spring),
+    transform var(--dur-press) var(--ease-spring);
+}
+
+.jp-segmented__item:hover {
+  color: var(--text-primary);
+}
+
+.jp-segmented__item[data-active="true"] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, var(--shadow-sm);
+}
+
+/* ---------- Tabs ---------- */
+.jp-tabs {
+  display: flex;
+  gap: var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.jp-tabs__tab {
+  position: relative;
+  background: transparent;
+  border: 0;
+  padding: var(--space-3) 0;
+  font-size: var(--text-support);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-hover) var(--ease-spring);
+}
+
+.jp-tabs__tab:hover {
+  color: var(--text-primary);
+}
+
+.jp-tabs__tab[data-active="true"] {
+  color: var(--text-primary);
+}
+
+.jp-tabs__tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--text-primary);
+}
+
+/* ---------- Cards & Selective 3D Tilt ---------- */
+.jp-card {
+  position: relative;
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  padding: var(--space-6);
+  background-image: var(--highlight-top);
+  transition:
+    border-color var(--dur-hover) var(--ease-spring),
+    background-color var(--dur-hover) var(--ease-spring),
+    box-shadow var(--dur-hover) var(--ease-spring),
+    transform var(--dur-hover) var(--ease-spring);
+}
+
+.jp-card--elevated {
+  background-color: var(--surface-elevated);
+  border-color: var(--border-elevated);
+  box-shadow: var(--shadow-md);
+}
+
+.jp-card--interactive:hover {
+  border-color: var(--border-elevated);
+  background-color: #18181a;
+  box-shadow: var(--shadow-md);
+}
+
+.jp-tilt-card {
+  transform-style: preserve-3d;
+  will-change: transform;
+  overflow: hidden;
+}
+
+.jp-tilt-card__glare {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 260ms var(--ease-spring);
+  background: radial-gradient(
+    420px circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(255, 255, 255, 0.08),
+    transparent 55%
+  );
+}
+
+.jp-tilt-card:hover .jp-tilt-card__glare {
+  opacity: 1;
+}
+
+/* ---------- Stat Card ---------- */
+.jp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.jp-stat__label {
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.jp-stat__value {
+  font-size: var(--text-stat);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.jp-stat__meta {
+  font-size: var(--text-label);
+  color: var(--text-muted);
+}
+
+.jp-stat__meta--positive {
+  color: var(--accent-positive);
+}
+
+/* ---------- Badges & Status Dots ---------- */
+.jp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-label);
+  font-weight: 500;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.jp-badge--positive {
+  background: var(--accent-positive-soft);
+  border-color: rgba(48, 209, 88, 0.28);
+  color: #4ade80;
+}
+
+.jp-badge--warning {
+  background: var(--accent-warning-soft);
+  border-color: rgba(255, 159, 10, 0.28);
+  color: #ffb340;
+}
+
+.jp-badge--negative {
+  background: var(--accent-negative-soft);
+  border-color: rgba(255, 69, 58, 0.28);
+  color: #ff6961;
+}
+
+.jp-badge--accent {
+  background: var(--accent-primary-soft);
+  border-color: rgba(10, 132, 255, 0.3);
+  color: #5ab0ff;
+}
+
+.jp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ---------- Dimensional Match Ring ---------- */
+.jp-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.jp-ring svg {
+  transform: rotate(-90deg);
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.55));
+}
+
+.jp-ring__progress {
+  transition: stroke-dashoffset 680ms var(--ease-spring);
+}
+
+.jp-ring__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.jp-ring__value {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: var(--tracking-snug);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.jp-ring__label {
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 2px;
+}
+
+/* ---------- Progress Bar ---------- */
+.jp-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.jp-progress__fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 520ms var(--ease-spring);
+}
+
+/* ---------- Avatar ---------- */
+.jp-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #2c2c2e, #141416);
+  border: 1px solid var(--border-elevated);
+  color: var(--text-primary);
+  font-size: var(--text-label);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* ---------- Dropdown ---------- */
+.jp-dropdown {
+  position: relative;
+  display: inline-flex;
+}
+
+.jp-dropdown__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid var(--border-elevated);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-dropdown);
+  animation: jp-dropdown-in var(--dur-dropdown) var(--ease-spring) both;
+}
+
+.jp-dropdown__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-support);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-spring), color var(--dur-hover) var(--ease-spring);
+}
+
+.jp-dropdown__item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.jp-dropdown__item--danger {
+  color: #ff6961;
+}
+
+/* ---------- Modal & Drawer ---------- */
+.jp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  animation: jp-fade-in 200ms var(--ease-out) both;
+}
+
+.jp-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border-radius: var(--radius-xl);
+  background: #141416;
+  border: 1px solid var(--border-elevated);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-6);
+  animation: jp-modal-in var(--dur-modal) var(--ease-spring) both;
+}
+
+.jp-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.jp-modal__title {
+  font-size: var(--text-card);
+  font-weight: 600;
+  letter-spacing: var(--tracking-snug);
+}
+
+.jp-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+/* ---------- Toast ---------- */
+.jp-toast-region {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.jp-toast {
+  pointer-events: auto;
+  min-width: 280px;
+  max-width: 380px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-glass-strong);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-elevated);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-support);
+  color: var(--text-primary);
+  animation: jp-toast-in var(--dur-modal) var(--ease-spring) both;
+}
+
+/* ---------- Spinner & Skeleton ---------- */
+.jp-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: jp-spin 640ms linear infinite;
+}
+
+.jp-skeleton {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: jp-shimmer 1.6s var(--ease-in-out) infinite;
+}
+
+/* ---------- Responsive Table ---------- */
+.jp-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+.jp-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 640px;
+}
+
+.jp-table th {
+  text-align: left;
+  padding: 12px 16px;
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.jp-table td {
+  padding: 14px 16px;
+  font-size: var(--text-support);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.jp-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.jp-table tbody tr {
+  transition: background-color var(--dur-hover) var(--ease-spring);
+}
+
+.jp-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* ---------- Empty & Error States ---------- */
+.jp-state-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-elevated);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.jp-state-box__title {
+  font-size: var(--text-card);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.jp-state-box__desc {
+  max-width: 400px;
+  font-size: var(--text-support);
+  color: var(--text-secondary);
+}
+
+/* ---------- Upload Zone ---------- */
+.jp-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-elevated);
+  background: var(--bg-secondary);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--dur-hover) var(--ease-spring), background-color var(--dur-hover) var(--ease-spring);
+}
+
+.jp-dropzone:hover {
+  border-color: var(--accent-primary);
+  background: rgba(10, 132, 255, 0.05);
+}
+
+/* ---------- Pagination ---------- */
+.jp-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-label);
+  color: var(--text-secondary);
+}
+
+/* ---------- Touch Safety ---------- */
+@media (hover: none) and (pointer: coarse) {
+  .jp-tilt-card {
+    transform: none !important;
+  }
+  .jp-tilt-card__glare {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .jp-toast-region {
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 16px);
+  }
+  .jp-toast {
+    min-width: 0;
+    max-width: none;
+  }
+}

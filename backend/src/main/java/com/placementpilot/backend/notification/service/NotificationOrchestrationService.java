@@ -228,6 +228,12 @@ public class NotificationOrchestrationService {
 
             EligibilityDecision decision = eligibilityService.evaluate(match, user, job, pref, now);
             if (!decision.eligible()) {
+                if (decision.reason() == NotificationDecisionReason.ALREADY_NOTIFIED) {
+                    NotificationDecisionReason recovered = tryRecoverExistingNotification(match, user, job, pref, now, c, status);
+                    if (recovered == NotificationDecisionReason.ELIGIBLE) {
+                        return NotificationDecisionReason.ELIGIBLE;
+                    }
+                }
                 recordRejectionCounter(decision.reason(), c);
                 return decision.reason();
             }
@@ -322,6 +328,129 @@ public class NotificationOrchestrationService {
         } else if (channel == NotificationChannel.WHATSAPP) {
             c.whatsappDeliveriesPrepared++;
         }
+    }
+
+    /**
+     * Safely recovers and refreshes an existing logical notification when a fresh qualified
+     * match supersedes a stale match AND the existing delivery has never been claimed,
+     * attempted, or submitted (fail closed on SENT, PROCESSING, UNKNOWN_OUTCOME, or non-stale
+     * cancellations). Preserves notification identity, idempotency key, and read/unread state.
+     */
+    private NotificationDecisionReason tryRecoverExistingNotification(
+            JobMatch newMatch,
+            User user,
+            Job job,
+            NotificationPreference pref,
+            Instant now,
+            Counters c,
+            org.springframework.transaction.TransactionStatus txStatus
+    ) {
+        String key = eligibilityService.buildNotificationIdempotencyKey(user.getId(), job);
+        Notification existing = notificationRepository.findByIdempotencyKey(key).orElse(null);
+        if (existing == null) {
+            return NotificationDecisionReason.ALREADY_NOTIFIED;
+        }
+        if (!existing.getUser().getId().equals(user.getId())
+                || existing.getJob() == null
+                || !existing.getJob().getId().equals(job.getId())) {
+            return NotificationDecisionReason.ALREADY_NOTIFIED;
+        }
+        if (existing.getJobMatch() != null && existing.getJobMatch().getId().equals(newMatch.getId())) {
+            return NotificationDecisionReason.ALREADY_NOTIFIED;
+        }
+
+        List<NotificationDeliveryLog> deliveries = deliveryLogRepository
+                .findByNotificationIdOrderByCreatedAtAsc(existing.getId());
+
+        // Fail closed: if ANY delivery was ever sent, submitted, claimed, or has unknown outcome,
+        // never rewrite the notification payload or automatically resend.
+        for (NotificationDeliveryLog d : deliveries) {
+            if (d.getDeliveryStatus() == DeliveryStatus.SENT
+                    || d.getDeliveryStatus() == DeliveryStatus.PROCESSING
+                    || d.getDeliveryStatus() == DeliveryStatus.UNKNOWN_OUTCOME
+                    || d.getDeliveryStatus() == DeliveryStatus.DEAD_LETTER
+                    || d.getAttemptCount() > 0
+                    || d.getSubmissionStartedAt() != null
+                    || d.getSentAt() != null
+                    || d.getProviderMessageId() != null) {
+                return NotificationDecisionReason.ALREADY_NOTIFIED;
+            }
+        }
+
+        Set<NotificationChannel> enabledChannels = eligibilityService.resolveEnabledChannels(pref);
+        if (enabledChannels.isEmpty()) {
+            return NotificationDecisionReason.CHANNEL_DISABLED;
+        }
+
+        QuietHoursEvaluation quietEval = quietHoursEvaluator.evaluate(pref, now);
+        boolean immediateAllowed = pref == null || pref.isImmediateEnabled();
+        DeliveryStatus targetStatus = (!immediateAllowed || quietEval.inQuietHours())
+                ? DeliveryStatus.DEFERRED
+                : DeliveryStatus.PENDING;
+        Instant scheduledFor = (!immediateAllowed || !quietEval.inQuietHours())
+                ? null
+                : quietEval.nextAllowedUtcInstant();
+
+        int recoveredDeliveries = 0;
+        int attemptedRecoveries = 0;
+        for (NotificationDeliveryLog d : deliveries) {
+            if (!enabledChannels.contains(d.getChannel())) {
+                c.disabledChannelsSkipped++;
+                continue;
+            }
+            if (isRecoverableStatus(d)) {
+                attemptedRecoveries++;
+                int updated = deliveryLogRepository.tryRecoverUnsentDelivery(d.getId(), targetStatus, scheduledFor);
+                if (updated == 0) {
+                    // Concurrent worker claimed/submitted/modified this delivery after we read it.
+                    // Roll back any earlier channel updates in this TX and never overwrite the payload.
+                    txStatus.setRollbackOnly();
+                    return NotificationDecisionReason.ALREADY_NOTIFIED;
+                }
+                recoveredDeliveries++;
+                if (targetStatus == DeliveryStatus.DEFERRED) {
+                    c.quietHourDeferrals++;
+                }
+                if (d.getChannel() == NotificationChannel.EMAIL) {
+                    c.emailDeliveriesPrepared++;
+                } else if (d.getChannel() == NotificationChannel.WHATSAPP) {
+                    c.whatsappDeliveriesPrepared++;
+                }
+            }
+        }
+
+        // Fail closed when external deliveries exist but none could be safely recovered.
+        if (!deliveries.isEmpty() && attemptedRecoveries == 0) {
+            return NotificationDecisionReason.ALREADY_NOTIFIED;
+        }
+        if (!deliveries.isEmpty() && recoveredDeliveries == 0) {
+            txStatus.setRollbackOnly();
+            return NotificationDecisionReason.ALREADY_NOTIFIED;
+        }
+
+        // Refresh notification snapshot with the latest qualified match while preserving read/unread state.
+        MatchExplanation explanation = matchExplanationRepository.findByJobMatchId(newMatch.getId()).orElse(null);
+        MatchDetailsPayload details = explanation != null
+                ? readJson(explanation.getDetailsJson(), MatchDetailsPayload.class)
+                : null;
+        List<JobLocation> locations = jobLocationRepository.findByJobId(job.getId());
+        BuiltNotification built = contentBuilder.build(newMatch, job, locations, explanation, details);
+
+        existing.setJobMatch(newMatch);
+        existing.setTitle(built.title());
+        existing.setBody(built.body());
+        existing.setPayloadJson(writeJson(built.payload()));
+        existing.setInAppVisible(enabledChannels.contains(NotificationChannel.IN_APP));
+        notificationRepository.saveAndFlush(existing);
+
+        return NotificationDecisionReason.ELIGIBLE;
+    }
+
+    private static boolean isRecoverableStatus(NotificationDeliveryLog d) {
+        return d.getDeliveryStatus() == DeliveryStatus.PENDING
+                || d.getDeliveryStatus() == DeliveryStatus.DEFERRED
+                || (d.getDeliveryStatus() == DeliveryStatus.CANCELLED
+                    && "MATCH_STALE".equals(d.getCancelledReason()));
     }
 
     /**

@@ -126,12 +126,16 @@ class NotificationOrchestrationIntegrationTest {
         assertThat(orchestrationService.processMatch(match1.getId(), Instant.now()))
                 .isEqualTo(NotificationDecisionReason.ALREADY_NOTIFIED);
 
-        // Simulate resume re-parse -> new JobMatch ID with different score for SAME job -> still ALREADY_NOTIFIED!
+        // Simulate resume re-parse -> new JobMatch ID with different score for SAME job while
+        // deliveries are still provably unsent (PENDING, attemptCount=0).
+        // Task 1.15.2: recovers/refreshes the existing logical notification without creating duplicates!
         match1.setLatest(false);
         jobMatchRepository.saveAndFlush(match1);
         JobMatch match2 = createMatch(u, job, "96.00", MatchQualificationStatus.QUALIFIED, true, false, Instant.now().plusSeconds(30));
         assertThat(orchestrationService.processMatch(match2.getId(), Instant.now()))
-                .isEqualTo(NotificationDecisionReason.ALREADY_NOTIFIED);
+                .isEqualTo(NotificationDecisionReason.ELIGIBLE);
+        Notification refreshed = notificationRepository.findById(n.getId()).orElseThrow();
+        assertThat(refreshed.getJobMatch().getId()).isEqualTo(match2.getId());
         assertThat(deliveryLogRepository.findByNotificationIdOrderByCreatedAtAsc(n.getId())).hasSize(2);
     }
 

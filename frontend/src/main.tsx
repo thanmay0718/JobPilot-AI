@@ -1,0 +1,18 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import { AuthProvider } from './auth/AuthContext';
+import './styles/tokens.css';
+import './styles/motion.css';
+import './styles/global.css';
+import './styles/components.css';
+import './styles/shell.css';
+import './styles/flow.css';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <AuthProvider>
+      <App />
+    </AuthProvider>
+  </StrictMode>
+);

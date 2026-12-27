@@ -1,0 +1,117 @@
+/* JobPilot AI — Semantic Design Tokens (Black-First Premium Theme) */
+:root {
+  color-scheme: dark;
+
+  /* Backgrounds & Layered Surfaces */
+  --bg-primary: #000000;
+  --bg-secondary: #0a0a0a;
+  --bg-sidebar: #070707;
+  --surface-card: #141414;
+  --surface-elevated: #1c1c1e;
+  --surface-hover: #242426;
+  --surface-active: #2c2c2e;
+  --surface-glass: rgba(20, 20, 22, 0.72);
+  --surface-glass-strong: rgba(14, 14, 16, 0.86);
+
+  /* Text Hierarchy (WCAG 2.2 AA checked against #000 / #141414 / #1C1C1E) */
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1aa;
+  --text-muted: #8e8e93;
+  --text-inverse: #000000;
+
+  /* Semantic Accents (restrained usage) */
+  --accent-primary: #0a84ff;
+  --accent-primary-hover: #3399ff;
+  --accent-primary-soft: rgba(10, 132, 255, 0.14);
+  --accent-positive: #30d158;
+  --accent-positive-soft: rgba(48, 209, 88, 0.14);
+  --accent-warning: #ff9f0a;
+  --accent-warning-soft: rgba(255, 159, 10, 0.14);
+  --accent-negative: #ff453a;
+  --accent-negative-soft: rgba(255, 69, 58, 0.14);
+
+  /* Hairline Borders & Edge Lighting */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-elevated: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --border-focus: rgba(10, 132, 255, 0.85);
+  --highlight-top: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%);
+
+  /* Shadows & Depth */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.72);
+  --shadow-ring-focus: 0 0 0 3px rgba(10, 132, 255, 0.35);
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-hero: clamp(2.5rem, 4.5vw, 3.5rem);
+  --text-page: clamp(1.75rem, 2.6vw, 2.25rem);
+  --text-section: clamp(1.3rem, 1.8vw, 1.55rem);
+  --text-card: 1.0625rem;
+  --text-body: 0.9375rem;
+  --text-support: 0.8125rem;
+  --text-label: 0.75rem;
+  --text-stat: clamp(1.85rem, 2.8vw, 2.5rem);
+
+  --leading-tight: 1.12;
+  --leading-snug: 1.28;
+  --leading-normal: 1.5;
+
+  --tracking-tight: -0.03em;
+  --tracking-snug: -0.018em;
+  --tracking-normal: -0.005em;
+  --tracking-wide: 0.04em;
+
+  /* 8px-Based Spacing System */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  /* Layout Dimensions */
+  --sidebar-width: 248px;
+  --sidebar-collapsed: 76px;
+  --topbar-height: 68px;
+  --bottom-nav-height: 68px;
+  --content-max: 1320px;
+
+  /* Border Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+
+  /* Layering */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-sidebar: 40;
+  --z-dropdown: 60;
+  --z-drawer: 80;
+  --z-modal: 100;
+  --z-toast: 120;
+
+  /* iPhone-Inspired Motion Tokens */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --dur-press: 120ms;
+  --dur-hover: 180ms;
+  --dur-dropdown: 220ms;
+  --dur-sidebar: 300ms;
+  --dur-modal: 320ms;
+  --dur-page: 360ms;
+  --dur-reveal: 440ms;
+}

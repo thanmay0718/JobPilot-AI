@@ -8,8 +8,13 @@ public enum ApplicationStatus {
     APPROVED,
     SKIPPED,
     SUBMITTED,
+    UNDER_REVIEW,
+    SHORTLISTED,
+    ASSESSMENT,
     INTERVIEW,
     OFFER,
+    OFFER_ACCEPTED,
+    OFFER_DECLINED,
     REJECTED,
     WITHDRAWN
 }

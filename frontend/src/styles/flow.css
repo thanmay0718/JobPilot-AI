@@ -1,0 +1,405 @@
+/* JobPilot AI — Cinematic Authentication & Onboarding Layout */
+
+.jp-flow {
+  position: relative;
+  min-height: 100dvh;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+.jp-flow__glow {
+  pointer-events: none;
+  position: fixed;
+  top: -220px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1100px, 140vw);
+  height: 540px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(10, 132, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 42%,
+    transparent 72%
+  );
+  z-index: 0;
+}
+
+.jp-flow__topbar {
+  position: relative;
+  z-index: 2;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-8);
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.jp-flow__body {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6) var(--space-6) var(--space-12);
+}
+
+/* ---------- Welcome Hero ---------- */
+.jp-welcome {
+  width: 100%;
+  max-width: 1060px;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: var(--space-12);
+  align-items: center;
+}
+
+.jp-welcome__title {
+  font-size: clamp(2.35rem, 5.2vw, 4.25rem);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  color: var(--text-primary);
+}
+
+.jp-welcome__sub {
+  margin-top: var(--space-5);
+  font-size: clamp(1rem, 1.4vw, 1.15rem);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  max-width: 480px;
+}
+
+.jp-hero-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1100px;
+}
+
+.jp-orbital {
+  position: relative;
+  width: 310px;
+  height: 310px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+  transition: transform 280ms var(--ease-spring);
+}
+
+.jp-orbital__ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.jp-orbital__ring--1 {
+  inset: 0;
+  border-color: rgba(10, 132, 255, 0.24);
+  transform: rotateX(62deg) rotateZ(-14deg);
+}
+
+.jp-orbital__ring--2 {
+  inset: 30px;
+  border-color: rgba(255, 255, 255, 0.14);
+  transform: rotateX(66deg) rotateY(22deg);
+}
+
+.jp-orbital__core {
+  width: 124px;
+  height: 124px;
+  border-radius: 34px;
+  background: linear-gradient(155deg, #242429 0%, #0d0d10 100%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.85),
+    0 0 60px rgba(10, 132, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Auth Card ---------- */
+.jp-auth-card {
+  width: 100%;
+  max-width: 440px;
+  border-radius: var(--radius-xl);
+  background: rgba(20, 20, 22, 0.84);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid var(--border-elevated);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-8);
+}
+
+.jp-auth-card__title {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+
+.jp-auth-card__sub {
+  margin-top: var(--space-2);
+  font-size: var(--text-body);
+  color: var(--text-secondary);
+}
+
+/* ---------- Onboarding Wizard ---------- */
+.jp-onboard {
+  width: 100%;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.jp-onboard__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jp-onboard__card {
+  border-radius: var(--radius-xl);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  padding: var(--space-8);
+  background-image: var(--highlight-top);
+}
+
+.jp-onboard__title {
+  font-size: clamp(1.65rem, 2.8vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.14;
+}
+
+.jp-onboard__sub {
+  margin-top: var(--space-2);
+  font-size: var(--text-body);
+  color: var(--text-secondary);
+}
+
+.jp-onboard__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Directional iPhone-like step transitions */
+@keyframes jp-step-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes jp-step-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.jp-step-anim--forward {
+  animation: jp-step-forward 320ms var(--ease-spring) both;
+}
+
+.jp-step-anim--back {
+  animation: jp-step-back 320ms var(--ease-spring) both;
+}
+
+/* Completion Checkmark */
+@keyframes jp-check-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.jp-check-orb {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--accent-positive-soft);
+  border: 1px solid rgba(48, 209, 88, 0.4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-positive);
+  box-shadow: 0 0 42px rgba(48, 209, 88, 0.18);
+  animation: jp-check-pop 520ms var(--ease-spring) both;
+}
+
+/* Chip selection */
+.jp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-elevated);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-size: var(--text-label);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover) var(--ease-spring),
+    border-color var(--dur-hover) var(--ease-spring),
+    color var(--dur-hover) var(--ease-spring),
+    transform var(--dur-press) var(--ease-spring);
+}
+
+.jp-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.jp-chip:active {
+  transform: scale(0.96);
+}
+
+.jp-chip[data-selected="true"] {
+  background: var(--accent-primary-soft);
+  border-color: rgba(10, 132, 255, 0.55);
+  color: #7cc0ff;
+}
+
+/* Preference select card */
+.jp-pick-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover) var(--ease-spring),
+    border-color var(--dur-hover) var(--ease-spring),
+    transform var(--dur-press) var(--ease-spring);
+}
+
+.jp-pick-card:hover {
+  border-color: var(--border-elevated);
+}
+
+.jp-pick-card[data-selected="true"] {
+  background: rgba(10, 132, 255, 0.1);
+  border-color: rgba(10, 132, 255, 0.55);
+}
+
+.jp-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.jp-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.jp-pw-toggle {
+  position: absolute;
+  right: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.jp-pw-toggle:hover {
+  color: var(--text-primary);
+}
+
+.jp-inline-error {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-negative-soft);
+  border: 1px solid rgba(255, 69, 58, 0.34);
+  color: #ff8a84;
+  font-size: var(--text-support);
+}
+
+@media (max-width: 900px) {
+  .jp-welcome {
+    grid-template-columns: 1fr;
+    gap: var(--space-8);
+    text-align: left;
+  }
+  .jp-orbital {
+    width: 220px;
+    height: 220px;
+  }
+  .jp-orbital__core {
+    width: 92px;
+    height: 92px;
+    border-radius: 26px;
+  }
+}
+
+@media (max-width: 640px) {
+  .jp-flow__topbar {
+    padding: 0 var(--space-4);
+    height: 60px;
+  }
+  .jp-flow__body {
+    padding: var(--space-4) var(--space-4) var(--space-10);
+  }
+  .jp-auth-card,
+  .jp-onboard__card {
+    padding: var(--space-6) var(--space-5);
+  }
+  .jp-form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .jp-onboard__footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .jp-onboard__footer .jp-btn {
+    width: 100%;
+  }
+}

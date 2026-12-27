@@ -132,4 +132,38 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
             @Param("channel") NotificationChannel channel,
             @Param("staleBefore") Instant staleBefore
     );
+
+    /**
+     * Atomically recovers or updates a provably unsent delivery row after a stale match
+     * is replaced by a fresh qualified match. Fails closed (returns 0) if a worker has
+     * claimed, attempted, submitted, or sent the delivery, or if it was cancelled for
+     * any reason other than MATCH_STALE.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("""
+            UPDATE NotificationDeliveryLog d
+               SET d.deliveryStatus = :newStatus,
+                   d.scheduledFor = :scheduledFor,
+                   d.cancelledReason = null
+             WHERE d.id = :id
+               AND d.attemptCount = 0
+               AND d.submissionStartedAt IS NULL
+               AND d.sentAt IS NULL
+               AND d.providerMessageId IS NULL
+               AND d.lockedAt IS NULL
+               AND d.lockedBy IS NULL
+               AND (
+                   d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING
+                   OR d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.DEFERRED
+                   OR (
+                       d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.CANCELLED
+                       AND d.cancelledReason = 'MATCH_STALE'
+                   )
+               )
+            """)
+    int tryRecoverUnsentDelivery(
+            @Param("id") UUID id,
+            @Param("newStatus") DeliveryStatus newStatus,
+            @Param("scheduledFor") Instant scheduledFor
+    );
 }
