@@ -5,8 +5,12 @@ package com.placementpilot.backend.notification.entity;
  */
 public enum DeliveryStatus {
     PENDING,
+    DEFERRED,
+    PROCESSING,
     SENT,
     FAILED,
     RETRY_SCHEDULED,
-    DEAD_LETTER
+    UNKNOWN_OUTCOME,
+    DEAD_LETTER,
+    CANCELLED
 }

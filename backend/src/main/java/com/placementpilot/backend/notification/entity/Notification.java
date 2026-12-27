@@ -1,6 +1,7 @@
 package com.placementpilot.backend.notification.entity;
 
 import com.placementpilot.backend.common.entity.BaseAuditEntity;
+import com.placementpilot.backend.job.entity.Job;
 import com.placementpilot.backend.matching.entity.JobMatch;
 import com.placementpilot.backend.user.entity.User;
 import jakarta.persistence.Column;
@@ -34,6 +35,16 @@ public class Notification extends BaseAuditEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "job_match_id")
     private JobMatch jobMatch;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "job_id")
+    private Job job;
+
+    @Column(name = "in_app_visible", nullable = false)
+    private boolean inAppVisible = true;
+
+    @Column(name = "payload_json", columnDefinition = "TEXT")
+    private String payloadJson;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "notification_type", nullable = false, length = 40)

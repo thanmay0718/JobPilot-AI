@@ -1,6 +1,7 @@
 package com.placementpilot.backend.matching.repository;
 
 import com.placementpilot.backend.matching.entity.JobMatch;
+import com.placementpilot.backend.matching.entity.MatchQualificationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +32,37 @@ public interface JobMatchRepository extends JpaRepository<JobMatch, UUID> {
     List<JobMatch> findByUserIdAndJobIdOrderByGeneratedAtDesc(UUID userId, UUID jobId);
 
     Page<JobMatch> findByLatestTrueAndStaleTrue(Pageable pageable);
+
+    Page<JobMatch> findByLatestTrueAndStaleFalseAndQualificationStatusAndGeneratedAtGreaterThanEqualOrderByGeneratedAtAsc(
+            MatchQualificationStatus qualificationStatus,
+            Instant since,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT m FROM JobMatch m
+             WHERE m.latest = true
+               AND m.stale = false
+               AND m.qualificationStatus = :status
+               AND m.generatedAt >= :since
+               AND (
+                   :afterTime IS NULL
+                   OR m.generatedAt > :afterTime
+                   OR (m.generatedAt = :afterTime AND m.id > :afterId)
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM Notification n
+                    WHERE n.jobMatch = m
+               )
+             ORDER BY m.generatedAt ASC, m.id ASC
+            """)
+    List<JobMatch> findUnnotifiedQualifiedMatchesAfter(
+            @Param("status") MatchQualificationStatus status,
+            @Param("since") Instant since,
+            @Param("afterTime") Instant afterTime,
+            @Param("afterId") UUID afterId,
+            Pageable pageable
+    );
 
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("UPDATE JobMatch m SET m.stale = true WHERE m.user.id = :userId AND m.latest = true AND m.stale = false")

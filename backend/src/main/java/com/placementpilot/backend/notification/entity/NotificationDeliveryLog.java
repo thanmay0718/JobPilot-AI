@@ -60,4 +60,19 @@ public class NotificationDeliveryLog extends BaseAuditEntity {
 
     @Column(name = "sent_at")
     private Instant sentAt;
+
+    @Column(name = "scheduled_for")
+    private Instant scheduledFor;
+
+    @Column(name = "cancelled_reason", length = 120)
+    private String cancelledReason;
+
+    @Column(name = "locked_at")
+    private Instant lockedAt;
+
+    @Column(name = "locked_by", length = 100)
+    private String lockedBy;
+
+    @Column(name = "submission_started_at")
+    private Instant submissionStartedAt;
 }
