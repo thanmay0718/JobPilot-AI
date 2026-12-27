@@ -223,6 +223,50 @@ public class JobQueryService {
         ));
     }
 
+    /**
+     * Reuses the Task 1.8 personalized eligibility specification to return a bounded
+     * page of eligible active canonical job IDs for automatic matching.
+     */
+    public Page<UUID> findEligibleJobIds(UUID userId, Pageable pageable) {
+        UserProfile profile = userProfileRepository.findByUserId(userId).orElse(null);
+        JobPreference pref = jobPreferenceRepository.findByUserId(userId).orElse(null);
+        List<PreferredRole> preferredRoles = preferredRoleRepository.findByUserIdOrderByPriorityRankAsc(userId);
+        List<PreferredLocation> preferredLocations = preferredLocationRepository.findByUserId(userId);
+
+        ExperienceLevel experienceLevel = profile != null && profile.getExperienceLevel() != null
+                ? profile.getExperienceLevel()
+                : ExperienceLevel.FRESHER;
+        BigDecimal totalExperienceYears = profile != null && profile.getTotalExperienceYears() != null
+                ? profile.getTotalExperienceYears()
+                : BigDecimal.ZERO;
+        RemotePreference remotePreference = pref != null && pref.getRemotePreference() != null
+                ? pref.getRemotePreference()
+                : RemotePreference.ANY;
+        BigDecimal minExpectedSalary = pref != null ? pref.getMinExpectedSalary() : null;
+        String prefCurrency = pref != null && pref.getSalaryCurrency() != null
+                ? pref.getSalaryCurrency().trim()
+                : "INR";
+
+        List<RoleCategory> roleCategories = preferredRoles.stream()
+                .map(PreferredRole::getRoleCategory)
+                .distinct()
+                .toList();
+
+        Specification<Job> spec = buildEligibleSpec(
+                roleCategories,
+                preferredLocations,
+                remotePreference,
+                experienceLevel,
+                totalExperienceYears,
+                minExpectedSalary,
+                prefCurrency,
+                null,
+                null
+        );
+
+        return jobRepository.findAll(spec, pageable).map(Job::getId);
+    }
+
     public PublicJobDetailResponse getPublicJob(UUID jobId) {
         Job job = jobRepository.findById(jobId)
                 .filter(j -> j.getStatus() == JobStatus.ACTIVE)

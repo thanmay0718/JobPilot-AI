@@ -7,6 +7,8 @@ import com.placementpilot.backend.profile.entity.ResumeParseResult;
 import com.placementpilot.backend.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -80,4 +82,14 @@ public class JobMatch extends BaseAuditEntity {
 
     @Column(name = "generated_at", nullable = false)
     private Instant generatedAt;
+
+    @Column(name = "input_fingerprint", length = 64)
+    private String inputFingerprint;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "qualification_status", length = 30)
+    private MatchQualificationStatus qualificationStatus;
+
+    @Column(name = "qualification_reason", length = 500)
+    private String qualificationReason;
 }

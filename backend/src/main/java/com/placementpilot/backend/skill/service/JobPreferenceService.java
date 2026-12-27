@@ -2,6 +2,7 @@ package com.placementpilot.backend.skill.service;
 
 import com.placementpilot.backend.common.exception.BusinessValidationException;
 import com.placementpilot.backend.common.model.RoleCategory;
+import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.profile.service.ProfileCompletionService;
 import com.placementpilot.backend.skill.dto.JobPreferencesRequest;
 import com.placementpilot.backend.skill.dto.JobPreferencesResponse;
@@ -16,6 +17,7 @@ import com.placementpilot.backend.skill.repository.PreferredLocationRepository;
 import com.placementpilot.backend.skill.repository.PreferredRoleRepository;
 import com.placementpilot.backend.user.entity.User;
 import com.placementpilot.backend.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,12 @@ public class JobPreferenceService {
     private final PreferredLocationRepository preferredLocationRepository;
     private final UserRepository userRepository;
     private final ProfileCompletionService profileCompletionService;
+    private JobMatchRepository jobMatchRepository;
+
+    @Autowired(required = false)
+    public void setJobMatchRepository(JobMatchRepository jobMatchRepository) {
+        this.jobMatchRepository = jobMatchRepository;
+    }
 
     public JobPreferenceService(
             JobPreferenceRepository jobPreferenceRepository,
@@ -131,6 +139,9 @@ public class JobPreferenceService {
             }
         }
 
+        if (jobMatchRepository != null) {
+            jobMatchRepository.markLatestStaleByUserId(userId);
+        }
         profileCompletionService.recalculate(userId);
         return getPreferences(userId);
     }

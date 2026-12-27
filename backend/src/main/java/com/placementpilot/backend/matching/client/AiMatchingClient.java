@@ -61,14 +61,18 @@ public class AiMatchingClient {
             }
             return AiMatchResult.success(payload);
         } catch (RestClientResponseException ex) {
+            int code = ex.getStatusCode().value();
+            boolean retryable = code == 429 || code >= 500;
             return AiMatchResult.failure(
-                    "AI_SERVICE_HTTP_" + ex.getStatusCode().value(),
-                    "AI matching service rejected the request."
+                    "AI_SERVICE_HTTP_" + code,
+                    "AI matching service rejected the request.",
+                    retryable
             );
         } catch (RestClientException ex) {
             return AiMatchResult.failure(
                     "AI_SERVICE_UNAVAILABLE",
-                    "AI matching service is currently unavailable."
+                    "AI matching service is currently unavailable.",
+                    true
             );
         }
     }
@@ -77,14 +81,19 @@ public class AiMatchingClient {
             boolean succeeded,
             AiMatchScorePayload payload,
             String errorCode,
-            String errorSummary
+            String errorSummary,
+            boolean retryable
     ) {
         public static AiMatchResult success(AiMatchScorePayload payload) {
-            return new AiMatchResult(true, payload, null, null);
+            return new AiMatchResult(true, payload, null, null, false);
         }
 
         public static AiMatchResult failure(String errorCode, String errorSummary) {
-            return new AiMatchResult(false, null, errorCode, errorSummary);
+            return new AiMatchResult(false, null, errorCode, errorSummary, false);
+        }
+
+        public static AiMatchResult failure(String errorCode, String errorSummary, boolean retryable) {
+            return new AiMatchResult(false, null, errorCode, errorSummary, retryable);
         }
     }
 }

@@ -3,6 +3,7 @@ package com.placementpilot.backend.profile.service;
 import com.placementpilot.backend.common.exception.BusinessValidationException;
 import com.placementpilot.backend.common.exception.ResourceNotFoundException;
 import com.placementpilot.backend.common.model.AcademicScoreScale;
+import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.profile.dto.FullProfileResponse;
 import com.placementpilot.backend.profile.dto.ProfileSummaryResponse;
 import com.placementpilot.backend.profile.dto.ProfileUpdateRequest;
@@ -10,6 +11,7 @@ import com.placementpilot.backend.profile.entity.UserProfile;
 import com.placementpilot.backend.profile.repository.UserProfileRepository;
 import com.placementpilot.backend.skill.service.JobPreferenceService;
 import com.placementpilot.backend.skill.service.UserSkillService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,12 @@ public class ProfileService {
     private final ResumeService resumeService;
     private final JobPreferenceService jobPreferenceService;
     private final ProfileCompletionService profileCompletionService;
+    private JobMatchRepository jobMatchRepository;
+
+    @Autowired(required = false)
+    public void setJobMatchRepository(JobMatchRepository jobMatchRepository) {
+        this.jobMatchRepository = jobMatchRepository;
+    }
 
     public ProfileService(
             UserProfileRepository userProfileRepository,
@@ -83,6 +91,11 @@ public class ProfileService {
         validateAcademicScore(profile.getAcademicScore(), profile.getAcademicScoreType());
 
         userProfileRepository.save(profile);
+        if (jobMatchRepository != null && (request.graduationYear() != null
+                || request.experienceLevel() != null
+                || request.totalExperienceYears() != null)) {
+            jobMatchRepository.markLatestStaleByUserId(userId);
+        }
         profileCompletionService.recalculate(userId);
         UserProfile updated = userProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found."));

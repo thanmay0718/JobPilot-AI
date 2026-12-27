@@ -25,8 +25,10 @@ import com.placementpilot.backend.job.repository.JobLocationRepository;
 import com.placementpilot.backend.job.repository.JobRepository;
 import com.placementpilot.backend.job.repository.JobSourceRecordRepository;
 import com.placementpilot.backend.job.repository.JobSourceRepository;
+import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -60,6 +62,12 @@ public class JobCollectionService {
     private final JobSourceRepository jobSourceRepository;
     private final JobCollectionRunRepository jobCollectionRunRepository;
     private final TransactionTemplate requiresNewTx;
+    private JobMatchRepository jobMatchRepository;
+
+    @Autowired(required = false)
+    public void setJobMatchRepository(JobMatchRepository jobMatchRepository) {
+        this.jobMatchRepository = jobMatchRepository;
+    }
 
     public JobCollectionService(
             JobNormalizationService normalizationService,
@@ -226,9 +234,13 @@ public class JobCollectionService {
                     : ItemOutcome.NEW_JOB;
         } else {
             canonicalJob = resolution.job();
-            refreshCanonicalJob(canonicalJob, normalized, collectedAt);
+            boolean materiallyChanged = refreshCanonicalJob(canonicalJob, normalized, collectedAt);
             canonicalJob = jobRepository.save(canonicalJob);
             syncLocations(canonicalJob, normalized.locations());
+
+            if (materiallyChanged && jobMatchRepository != null) {
+                jobMatchRepository.markLatestStaleByJobId(canonicalJob.getId());
+            }
 
             if (resolution.existingRecord() != null) {
                 JobSourceRecord existing = resolution.existingRecord();
@@ -283,24 +295,39 @@ public class JobCollectionService {
      * non-null values with nulls, and advances {@code lastSeenAt} (and handles reposts)
      * strictly via {@link Job#recordSuccessfulObservation(Instant)}.
      */
-    private void refreshCanonicalJob(Job job, NormalizedJob normalized, Instant collectedAt) {
+    private boolean refreshCanonicalJob(Job job, NormalizedJob normalized, Instant collectedAt) {
+        boolean materiallyChanged = false;
         if (normalized.title() != null && !normalized.title().isBlank()) {
-            job.setTitle(truncate(normalized.title(), 255));
+            String newTitle = truncate(normalized.title(), 255);
+            if (!newTitle.equals(job.getTitle())) {
+                materiallyChanged = true;
+            }
+            job.setTitle(newTitle);
             job.setNormalizedTitle(truncate(normalized.normalizedTitle(), 255));
         }
         if (normalized.description() != null && !normalized.description().isBlank()) {
+            if (!normalized.description().equals(job.getDescription())) {
+                materiallyChanged = true;
+            }
             job.setDescription(normalized.description());
         }
         if (normalized.workMode() != null && normalized.workMode() != WorkMode.UNSPECIFIED) {
+            if (normalized.workMode() != job.getWorkMode()) {
+                materiallyChanged = true;
+            }
             job.setWorkMode(normalized.workMode());
         }
         if (normalized.employmentType() != null && normalized.employmentType() != JobEmploymentType.UNKNOWN) {
+            if (normalized.employmentType() != job.getEmploymentType()) {
+                materiallyChanged = true;
+            }
             job.setEmploymentType(normalized.employmentType());
         }
         if (job.getPostedAt() == null && normalized.publishedAt() != null) {
             job.setPostedAt(normalized.publishedAt());
         }
         job.recordSuccessfulObservation(collectedAt);
+        return materiallyChanged;
     }
 
     private void syncLocations(Job job, List<NormalizedLocation> locations) {

@@ -2,6 +2,7 @@ package com.placementpilot.backend.skill.service;
 
 import com.placementpilot.backend.common.exception.ResourceConflictException;
 import com.placementpilot.backend.common.exception.ResourceNotFoundException;
+import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.profile.service.ProfileCompletionService;
 import com.placementpilot.backend.skill.dto.UserSkillRequest;
 import com.placementpilot.backend.skill.dto.UserSkillResponse;
@@ -11,6 +12,7 @@ import com.placementpilot.backend.skill.repository.SkillRepository;
 import com.placementpilot.backend.skill.repository.UserSkillRepository;
 import com.placementpilot.backend.user.entity.User;
 import com.placementpilot.backend.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,12 @@ public class UserSkillService {
     private final SkillRepository skillRepository;
     private final UserRepository userRepository;
     private final ProfileCompletionService profileCompletionService;
+    private JobMatchRepository jobMatchRepository;
+
+    @Autowired(required = false)
+    public void setJobMatchRepository(JobMatchRepository jobMatchRepository) {
+        this.jobMatchRepository = jobMatchRepository;
+    }
 
     public UserSkillService(
             UserSkillRepository userSkillRepository,
@@ -61,6 +69,9 @@ public class UserSkillService {
         entity.setPrimary(request.primary());
 
         UserSkill saved = userSkillRepository.save(entity);
+        if (jobMatchRepository != null) {
+            jobMatchRepository.markLatestStaleByUserId(userId);
+        }
         profileCompletionService.recalculate(userId);
         return toResponse(saved);
     }
@@ -82,6 +93,9 @@ public class UserSkillService {
         entity.setPrimary(request.primary());
 
         UserSkill saved = userSkillRepository.save(entity);
+        if (jobMatchRepository != null) {
+            jobMatchRepository.markLatestStaleByUserId(userId);
+        }
         profileCompletionService.recalculate(userId);
         return toResponse(saved);
     }
@@ -92,6 +106,9 @@ public class UserSkillService {
                 .orElseThrow(() -> new ResourceNotFoundException("Skill association not found."));
         userSkillRepository.delete(entity);
         userSkillRepository.flush();
+        if (jobMatchRepository != null) {
+            jobMatchRepository.markLatestStaleByUserId(userId);
+        }
         profileCompletionService.recalculate(userId);
     }
 

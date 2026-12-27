@@ -15,6 +15,7 @@ import com.placementpilot.backend.job.repository.JobRepository;
 import com.placementpilot.backend.job.repository.JobSkillRepository;
 import com.placementpilot.backend.matching.client.AiMatchingClient;
 import com.placementpilot.backend.matching.client.AiMatchingClient.AiMatchResult;
+import com.placementpilot.backend.matching.config.AutoMatchingProperties;
 import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchCandidateInput;
 import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchJobInput;
 import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchLocationInput;
@@ -30,6 +31,9 @@ import com.placementpilot.backend.matching.entity.MatchingAlgorithmVersion;
 import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.matching.repository.MatchExplanationRepository;
 import com.placementpilot.backend.matching.repository.MatchingAlgorithmVersionRepository;
+import com.placementpilot.backend.matching.service.MatchQualityEvaluator.QualificationResult;
+import com.placementpilot.backend.notification.entity.NotificationPreference;
+import com.placementpilot.backend.notification.repository.NotificationPreferenceRepository;
 import com.placementpilot.backend.profile.dto.ResumeParseDtos.ParsedResumeDataDto;
 import com.placementpilot.backend.profile.dto.ResumeParseDtos.ParsedSkillDto;
 import com.placementpilot.backend.profile.entity.Resume;
@@ -51,6 +55,7 @@ import com.placementpilot.backend.user.entity.User;
 import com.placementpilot.backend.user.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -77,7 +82,7 @@ import java.util.UUID;
 public class JobMatchingService {
 
     private static final Logger log = LoggerFactory.getLogger(JobMatchingService.class);
-    private static final String DEFAULT_ALGO_VERSION = "v1.0.0-deterministic";
+    public static final String DEFAULT_ALGO_VERSION = "v1.0.0-deterministic";
     private static final String DEFAULT_ALGO_DESCRIPTION =
             "Deterministic explainable matching using normalized required/preferred skills, role, experience, and location/work-mode fit with uncertainty tracking.";
 
@@ -90,16 +95,21 @@ public class JobMatchingService {
     private final JobPreferenceRepository jobPreferenceRepository;
     private final PreferredRoleRepository preferredRoleRepository;
     private final PreferredLocationRepository preferredLocationRepository;
+    private final NotificationPreferenceRepository notificationPreferenceRepository;
     private final ResumeRepository resumeRepository;
     private final ResumeParseResultRepository resumeParseResultRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
     private final JobLocationRepository jobLocationRepository;
     private final AiMatchingClient aiMatchingClient;
+    private final MatchInputFingerprintService fingerprintService;
+    private final MatchQualityEvaluator qualityEvaluator;
+    private final AutoMatchingProperties autoMatchingProperties;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate readTx;
     private final TransactionTemplate writeTx;
 
+    @Autowired
     public JobMatchingService(
             JobMatchRepository jobMatchRepository,
             MatchExplanationRepository matchExplanationRepository,
@@ -110,12 +120,16 @@ public class JobMatchingService {
             JobPreferenceRepository jobPreferenceRepository,
             PreferredRoleRepository preferredRoleRepository,
             PreferredLocationRepository preferredLocationRepository,
+            NotificationPreferenceRepository notificationPreferenceRepository,
             ResumeRepository resumeRepository,
             ResumeParseResultRepository resumeParseResultRepository,
             JobRepository jobRepository,
             JobSkillRepository jobSkillRepository,
             JobLocationRepository jobLocationRepository,
             AiMatchingClient aiMatchingClient,
+            MatchInputFingerprintService fingerprintService,
+            MatchQualityEvaluator qualityEvaluator,
+            AutoMatchingProperties autoMatchingProperties,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager
     ) {
@@ -128,12 +142,16 @@ public class JobMatchingService {
         this.jobPreferenceRepository = jobPreferenceRepository;
         this.preferredRoleRepository = preferredRoleRepository;
         this.preferredLocationRepository = preferredLocationRepository;
+        this.notificationPreferenceRepository = notificationPreferenceRepository;
         this.resumeRepository = resumeRepository;
         this.resumeParseResultRepository = resumeParseResultRepository;
         this.jobRepository = jobRepository;
         this.jobSkillRepository = jobSkillRepository;
         this.jobLocationRepository = jobLocationRepository;
         this.aiMatchingClient = aiMatchingClient;
+        this.fingerprintService = fingerprintService;
+        this.qualityEvaluator = qualityEvaluator;
+        this.autoMatchingProperties = autoMatchingProperties;
         this.objectMapper = objectMapper;
         this.readTx = new TransactionTemplate(transactionManager);
         this.readTx.setReadOnly(true);
@@ -154,13 +172,37 @@ public class JobMatchingService {
         }
 
         try {
-            return writeTx.execute(status -> persistMatchResult(userId, jobId, prepared, aiResult.payload()));
+            return writeTx.execute(status -> persistMatchResult(userId, jobId, prepared, aiResult.payload(), false));
         } catch (DataIntegrityViolationException ex) {
             log.warn("Concurrent match creation conflict userId={} jobId={}", userId, jobId);
             throw new ResourceConflictException(
                     "A concurrent match request is already being processed for this job. Please retry."
             );
         }
+    }
+
+    /**
+     * Prepares a read-only matching input snapshot with deterministic input fingerprint.
+     * Reused by both manual and automatic matching engines.
+     */
+    public PreparedMatchInput prepareMatchSnapshot(UUID userId, UUID jobId, UUID requestedResumeId) {
+        return readTx.execute(status -> prepareMatchInput(userId, jobId, requestedResumeId));
+    }
+
+    /**
+     * Persists an AI match result only if the underlying job is still active/unexpired and
+     * the input fingerprint has not changed since {@code prepared} was captured.
+     * Returns empty if the result is obsolete (superseded) and was safely discarded.
+     */
+    public Optional<JobMatchResponse> persistIfFresh(
+            UUID userId,
+            UUID jobId,
+            PreparedMatchInput prepared,
+            AiMatchScorePayload payload
+    ) {
+        JobMatchResponse saved = writeTx.execute(status ->
+                persistMatchResult(userId, jobId, prepared, payload, true));
+        return Optional.ofNullable(saved);
     }
 
     private PreparedMatchInput prepareMatchInput(UUID userId, UUID jobId, UUID requestedResumeId) {
@@ -181,12 +223,15 @@ public class JobMatchingService {
         String expDurationStatus = "UNKNOWN";
         String resumeConfidence = "UNKNOWN";
         boolean hasParsedResume = false;
+        String parseRev = "";
 
         if (parseResult != null && parseResult.getParseStatus() == ResumeParseStatus.PARSED) {
             hasParsedResume = true;
             resumeConfidence = nonBlankOrDefault(parseResult.getOverallConfidence(), "UNKNOWN");
             totalExpMonths = parseResult.getTotalExperienceMonths();
             expDurationStatus = nonBlankOrDefault(parseResult.getExperienceDurationStatus(), "UNKNOWN");
+            parseRev = (parseResult.getParserVersion() != null ? parseResult.getParserVersion() : "")
+                    + "@" + (parseResult.getParsedAt() != null ? parseResult.getParsedAt().toString() : "");
             ParsedResumeDataDto parsed = readJson(parseResult.getParsedPayloadJson(), ParsedResumeDataDto.class);
             if (parsed != null && parsed.skills() != null) {
                 int before = candidateSkills.size();
@@ -285,30 +330,68 @@ public class JobMatchingService {
                 )
         );
 
+        String configuredAlgo = nonBlankOrDefault(autoMatchingProperties.getAlgorithmVersion(), DEFAULT_ALGO_VERSION);
+        UUID resumeId = resume != null ? resume.getId() : null;
+        UUID parseResultId = parseResult != null ? parseResult.getId() : null;
+        String fingerprint = fingerprintService.computeFingerprint(
+                userId, jobId, resumeId, parseResultId, parseRev, configuredAlgo, aiRequest
+        );
+
+        Integer userMinScore = resolveUserMinMatchScore(userId, pref);
+
         return new PreparedMatchInput(
                 aiRequest,
-                resume != null ? resume.getId() : null,
-                parseResult != null ? parseResult.getId() : null,
-                skillSources
+                resumeId,
+                parseResultId,
+                skillSources,
+                fingerprint,
+                hasParsedResume,
+                userMinScore
         );
+    }
+
+    private Integer resolveUserMinMatchScore(UUID userId, JobPreference pref) {
+        NotificationPreference notifPref = notificationPreferenceRepository.findByUserId(userId).orElse(null);
+        if (notifPref != null && notifPref.getMinMatchScore() != null && notifPref.getMinMatchScore() > 0) {
+            return notifPref.getMinMatchScore().intValue();
+        }
+        if (pref != null && pref.getMinMatchScore() != null && pref.getMinMatchScore() > 0) {
+            return pref.getMinMatchScore().intValue();
+        }
+        return null;
     }
 
     private JobMatchResponse persistMatchResult(
             UUID userId,
             UUID jobId,
             PreparedMatchInput prepared,
-            AiMatchScorePayload payload
+            AiMatchScorePayload payload,
+            boolean revalidateFingerprint
     ) {
+        Instant now = Instant.now();
+        Job job = jobRepository.findById(jobId).orElse(null);
+        if (job == null || job.getStatus() != JobStatus.ACTIVE || job.isEligibleForExpiration(now)) {
+            if (revalidateFingerprint) {
+                log.info("Discarding obsolete match result because job is inactive or expired jobId={}", jobId);
+                return null;
+            }
+            throw new ResourceNotFoundException("Active job not found.");
+        }
+
+        if (revalidateFingerprint) {
+            PreparedMatchInput current = prepareMatchInput(userId, jobId, null);
+            if (!prepared.inputFingerprint().equals(current.inputFingerprint())) {
+                log.info("Discarding obsolete match result because inputs changed during AI call jobId={}", jobId);
+                return null;
+            }
+        }
+
         User user = userRepository.getReferenceById(userId);
-        Job job = jobRepository.findById(jobId)
-                .filter(j -> j.getStatus() == JobStatus.ACTIVE)
-                .orElseThrow(() -> new ResourceNotFoundException("Active job not found."));
         Resume resume = prepared.resumeId() != null ? resumeRepository.findById(prepared.resumeId()).orElse(null) : null;
         ResumeParseResult parseResult = prepared.resumeParseResultId() != null
                 ? resumeParseResultRepository.findById(prepared.resumeParseResultId()).orElse(null) : null;
 
         MatchingAlgorithmVersion algoVersion = resolveAlgorithmVersion(payload.algorithmVersion());
-        Instant now = Instant.now();
 
         // Preserve history: mark previous latest row as non-latest before inserting the new snapshot.
         Optional<JobMatch> existingLatest = jobMatchRepository.findByUserIdAndJobIdAndLatestTrue(userId, jobId);
@@ -335,6 +418,22 @@ public class JobMatchingService {
         match.setLatest(true);
         match.setStale(false);
         match.setGeneratedAt(now);
+        match.setInputFingerprint(prepared.inputFingerprint());
+
+        QualificationResult qualification = qualityEvaluator.evaluate(
+                match,
+                job,
+                nonBlankOrDefault(payload.experienceFit(), "UNKNOWN"),
+                nonBlankOrDefault(payload.locationFit(), "UNKNOWN"),
+                nonBlankOrDefault(payload.workModeFit(), "UNKNOWN"),
+                payload.factors() != null ? payload.factors() : List.of(),
+                payload.unknownData() != null ? payload.unknownData() : List.of(),
+                prepared.userMinScoreOverride(),
+                now
+        );
+        match.setQualificationStatus(qualification.status());
+        match.setQualificationReason(truncate(qualification.reason(), 500));
+
         match = jobMatchRepository.saveAndFlush(match);
 
         MatchDetailsPayload details = new MatchDetailsPayload(
@@ -358,16 +457,20 @@ public class JobMatchingService {
         explanation.setDetailsJson(writeJson(details));
         explanation = matchExplanationRepository.save(explanation);
 
-        log.info("Match computed matchId={} jobId={} algo={} score={} confidence={}",
-                match.getId(), jobId, algoVersion.getVersionCode(), match.getMatchScore(), match.getConfidenceLevel());
+        log.info("Match computed matchId={} jobId={} algo={} score={} confidence={} qualification={}",
+                match.getId(), jobId, algoVersion.getVersionCode(), match.getMatchScore(),
+                match.getConfidenceLevel(), match.getQualificationStatus());
         return toResponse(match, explanation, details);
     }
 
-    private record PreparedMatchInput(
+    public record PreparedMatchInput(
             AiMatchScoreRequest aiRequest,
             UUID resumeId,
             UUID resumeParseResultId,
-            List<String> skillSources
+            List<String> skillSources,
+            String inputFingerprint,
+            boolean hasParsedResume,
+            Integer userMinScoreOverride
     ) {
     }
 
@@ -499,7 +602,9 @@ public class JobMatchingService {
                 details != null && details.factors() != null ? details.factors() : List.of(),
                 details != null && details.unknownData() != null ? details.unknownData() : List.of(),
                 details != null && details.candidateSkillSources() != null ? details.candidateSkillSources() : List.of(),
-                explDto
+                explDto,
+                match.getQualificationStatus() != null ? match.getQualificationStatus().name() : null,
+                match.getQualificationReason()
         );
     }
 
@@ -535,5 +640,12 @@ public class JobMatchingService {
 
     private String nonBlankOrDefault(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value.trim();
+    }
+
+    private static String truncate(String value, int maxLen) {
+        if (value == null || value.length() <= maxLen) {
+            return value;
+        }
+        return value.substring(0, maxLen);
     }
 }

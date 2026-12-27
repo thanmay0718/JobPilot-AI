@@ -145,7 +145,9 @@ public final class MatchDtos {
             List<FactorResultDto> factors,
             List<String> unknownData,
             List<String> candidateSkillSources,
-            MatchExplanationDto explanation
+            MatchExplanationDto explanation,
+            String qualificationStatus,
+            String qualificationReason
     ) {
     }
 }
