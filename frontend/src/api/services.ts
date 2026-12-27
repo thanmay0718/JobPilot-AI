@@ -6,6 +6,7 @@ import type {
   EducationRequest,
   EducationResponse,
   EmailVerificationRequestResult,
+  EligibleJobItem,
   FullProfileResponse,
   InterviewRoundItem,
   JobMatchItem,
@@ -15,9 +16,12 @@ import type {
   NotificationItem,
   OnboardingStatusResponse,
   ProfileUpdateRequest,
+  PublicJobDetailItem,
+  PublicJobSummaryItem,
   RegisterRequest,
   ResumeParseResponse,
   ResumeResponse,
+  SavedJobItem,
   UserResponse,
   UserSkillRequest,
   UserSkillResponse,
@@ -108,8 +112,44 @@ export const applicationsApi = {
 };
 
 export const savedJobsApi = {
-  save: (jobId: string) => apiRequest<void>('/api/v1/saved-jobs', { method: 'POST', body: { jobId } }),
+  list: (size = 100) => apiRequest<PageResponse<SavedJobItem>>(`/api/v1/saved-jobs?size=${size}`),
+  save: (jobId: string) => apiRequest<SavedJobItem>('/api/v1/saved-jobs', { method: 'POST', body: { jobId } }),
   remove: (jobId: string) => apiRequest<void>(`/api/v1/saved-jobs/${jobId}`, { method: 'DELETE' }),
+};
+
+export interface JobSearchParams {
+  q?: string;
+  location?: string;
+  roleCategories?: string[];
+  employmentType?: string;
+  workMode?: string;
+  postedAfter?: string;
+  fresherOnly?: boolean;
+  page?: number;
+  size?: number;
+  sort?: string;
+}
+
+export const jobsApi = {
+  search: (params: JobSearchParams) => {
+    const qs = new URLSearchParams();
+    if (params.q?.trim()) qs.set('q', params.q.trim());
+    if (params.location?.trim()) qs.set('location', params.location.trim());
+    if (params.roleCategories?.length) {
+      params.roleCategories.forEach((rc) => qs.append('roleCategories', rc));
+    }
+    if (params.employmentType) qs.set('employmentType', params.employmentType);
+    if (params.workMode) qs.set('workMode', params.workMode);
+    if (params.postedAfter) qs.set('postedAfter', params.postedAfter);
+    if (params.fresherOnly) qs.set('fresherOnly', 'true');
+    qs.set('page', String(params.page ?? 0));
+    qs.set('size', String(params.size ?? 12));
+    if (params.sort) qs.set('sort', params.sort);
+    return apiRequest<PageResponse<PublicJobSummaryItem>>(`/api/v1/jobs?${qs.toString()}`);
+  },
+  eligible: (page = 0, size = 12) =>
+    apiRequest<PageResponse<EligibleJobItem>>(`/api/v1/jobs/eligible?page=${page}&size=${size}&sort=postedAt,desc`),
+  getById: (jobId: string) => apiRequest<PublicJobDetailItem>(`/api/v1/jobs/${jobId}`),
 };
 
 export const notificationsApi = {

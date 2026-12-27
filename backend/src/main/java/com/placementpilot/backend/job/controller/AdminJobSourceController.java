@@ -1,6 +1,7 @@
 package com.placementpilot.backend.job.controller;
 
 import com.placementpilot.backend.company.dto.CompanySourceDtos.StatusToggleRequest;
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.company.entity.SourceHealthStatus;
 import com.placementpilot.backend.job.dto.JobSourceDtos.JobSourceHealthSummary;
 import com.placementpilot.backend.job.dto.JobSourceDtos.JobSourceRequest;
@@ -47,12 +48,12 @@ public class AdminJobSourceController {
 
     @GetMapping
     @Operation(summary = "List registered job sources with pagination and filtering")
-    public ResponseEntity<Page<JobSourceResponse>> list(
+    public ResponseEntity<PageResponseDto<JobSourceResponse>> list(
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) SourceHealthStatus healthStatus,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(jobSourceRegistryService.list(active, healthStatus, pageable));
+        return ResponseEntity.ok(PageResponseDto.from(jobSourceRegistryService.list(active, healthStatus, pageable)));
     }
 
     @GetMapping("/{id}")

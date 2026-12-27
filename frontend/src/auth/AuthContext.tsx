@@ -29,6 +29,7 @@ interface AuthContextValue {
   setSessionFromAuth: (auth: AuthResponse) => Promise<OnboardingStatusResponse | null>;
   refreshOnboardingStatus: () => Promise<OnboardingStatusResponse | null>;
   setOnboardingStatus: (status: OnboardingStatusResponse) => void;
+  refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
   clearLocalSession: () => void;
 }
@@ -131,6 +132,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [commitSession]
   );
 
+  const refreshUser = useCallback(async () => {
+    const gen = generationRef.current;
+    if (!sessionRef.current.accessToken) return;
+    try {
+      const fresh = await authApi.me();
+      if (generationRef.current !== gen) return;
+      commitSession({ ...sessionRef.current, user: fresh });
+    } catch {
+      // Ignore transient focus-refresh failures safely.
+    }
+  }, [commitSession]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      if (sessionRef.current.user && !sessionRef.current.user.emailVerified) {
+        refreshUser();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshUser]);
+
   const logout = useCallback(async () => {
     const rt = sessionRef.current.refreshToken;
     clearLocalSession();
@@ -151,10 +174,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionFromAuth,
       refreshOnboardingStatus,
       setOnboardingStatus,
+      refreshUser,
       logout,
       clearLocalSession,
     }),
-    [session, setSessionFromAuth, refreshOnboardingStatus, setOnboardingStatus, logout, clearLocalSession]
+    [session, setSessionFromAuth, refreshOnboardingStatus, setOnboardingStatus, refreshUser, logout, clearLocalSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

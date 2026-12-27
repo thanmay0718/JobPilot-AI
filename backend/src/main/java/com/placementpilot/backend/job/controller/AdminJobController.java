@@ -1,6 +1,7 @@
 package com.placementpilot.backend.job.controller;
 
 import com.placementpilot.backend.job.collection.lifecycle.JobLifecycleService;
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.job.dto.JobCollectionDtos.AdminJobResponse;
 import com.placementpilot.backend.job.dto.JobCollectionDtos.ExpireStaleResponse;
 import com.placementpilot.backend.job.dto.JobCollectionDtos.JobObservationResponse;
@@ -53,7 +54,7 @@ public class AdminJobController {
 
     @GetMapping
     @Operation(summary = "Search and filter canonical jobs (admin view)")
-    public ResponseEntity<Page<AdminJobResponse>> listJobs(
+    public ResponseEntity<PageResponseDto<AdminJobResponse>> listJobs(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) UUID companyId,
             @RequestParam(required = false) String location,
@@ -63,8 +64,8 @@ public class AdminJobController {
             @RequestParam(required = false) Instant postedAfter,
             @PageableDefault(size = 20, sort = "lastSeenAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        return ResponseEntity.ok(jobQueryService.searchAdminJobs(
-                q, companyId, location, employmentType, workMode, status, postedAfter, pageable));
+        return ResponseEntity.ok(PageResponseDto.from(jobQueryService.searchAdminJobs(
+                q, companyId, location, employmentType, workMode, status, postedAfter, pageable)));
     }
 
     @GetMapping("/{jobId}")
@@ -81,10 +82,10 @@ public class AdminJobController {
 
     @GetMapping("/duplicates")
     @Operation(summary = "List observations flagged as possible duplicates or requiring manual review")
-    public ResponseEntity<Page<JobObservationResponse>> listDuplicates(
+    public ResponseEntity<PageResponseDto<JobObservationResponse>> listDuplicates(
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(jobQueryService.listFlaggedDuplicates(pageable));
+        return ResponseEntity.ok(PageResponseDto.from(jobQueryService.listFlaggedDuplicates(pageable)));
     }
 
     @PostMapping("/{jobId}/recheck")

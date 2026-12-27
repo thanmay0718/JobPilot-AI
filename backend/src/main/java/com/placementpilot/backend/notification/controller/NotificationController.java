@@ -1,5 +1,6 @@
 package com.placementpilot.backend.notification.controller;
 
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.notification.dto.NotificationDtos.MarkAllReadResponse;
 import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationPreferenceRequest;
 import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationPreferenceResponse;
@@ -68,12 +69,12 @@ public class NotificationController {
 
     @GetMapping
     @Operation(summary = "List visible in-app notifications for the authenticated candidate")
-    public ResponseEntity<Page<NotificationResponse>> listNotifications(
+    public ResponseEntity<PageResponseDto<NotificationResponse>> listNotifications(
             @AuthenticationPrincipal CustomUserDetails principal,
             @RequestParam(required = false) Boolean unreadOnly,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(notificationService.listNotifications(principal.getId(), unreadOnly, pageable));
+        return ResponseEntity.ok(PageResponseDto.from(notificationService.listNotifications(principal.getId(), unreadOnly, pageable)));
     }
 
     @GetMapping("/unread-count")

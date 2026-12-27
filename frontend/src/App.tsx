@@ -5,8 +5,10 @@ import { Modal, ToastRegion, type ToastMessage } from './components/ui/Overlays'
 import { EmptyState } from './components/ui/Primitives';
 import { LoginScreen } from './features/auth/LoginScreen';
 import { RegisterScreen } from './features/auth/RegisterScreen';
+import { VerifyEmailScreen } from './features/auth/VerifyEmailScreen';
 import { WelcomeScreen } from './features/auth/WelcomeScreen';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { DiscoverJobsPage } from './features/discover/DiscoverJobsPage';
 import { EducationStep } from './features/onboarding/EducationStep';
 import { PersonalStep } from './features/onboarding/PersonalStep';
 import { PreferencesStep } from './features/onboarding/PreferencesStep';
@@ -44,6 +46,7 @@ export function App() {
     pathname === '/' ||
     pathname === '/login' ||
     pathname === '/register' ||
+    pathname === '/verify-email' ||
     (import.meta.env.DEV && pathname === '/__design-preview');
 
   useEffect(() => {
@@ -51,6 +54,15 @@ export function App() {
       navigate('/login', { replace: true, direction: 'back' });
     }
   }, [isAuthenticated, isPublicPath, navigate]);
+
+  // Explicit email verification confirmation route (accessible logged in or out).
+  if (pathname === '/verify-email') {
+    return (
+      <VerifyEmailScreen
+        onGoHome={() => navigate(isAuthenticated ? '/overview' : '/login', { replace: true })}
+      />
+    );
+  }
 
   // Dev-only design system preview (never exposed in production builds).
   if (import.meta.env.DEV && pathname === '/__design-preview') {
@@ -201,6 +213,8 @@ export function App() {
           onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
           onNotify={pushToast}
         />
+      ) : navRoute === 'discover' ? (
+        <DiscoverJobsPage onNotify={pushToast} />
       ) : (
         <div className="jp-reveal">
           <EmptyState

@@ -3,6 +3,7 @@ package com.placementpilot.backend.application.controller;
 import com.placementpilot.backend.application.dto.ApplicationDtos.SaveJobRequest;
 import com.placementpilot.backend.application.dto.ApplicationDtos.SavedJobResponse;
 import com.placementpilot.backend.application.service.SavedJobService;
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.user.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -46,11 +47,11 @@ public class SavedJobController {
 
     @GetMapping
     @Operation(summary = "List saved jobs for the authenticated candidate")
-    public ResponseEntity<Page<SavedJobResponse>> listSavedJobs(
+    public ResponseEntity<PageResponseDto<SavedJobResponse>> listSavedJobs(
             @AuthenticationPrincipal CustomUserDetails principal,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(savedJobService.listSavedJobs(principal.getId(), pageable));
+        return ResponseEntity.ok(PageResponseDto.from(savedJobService.listSavedJobs(principal.getId(), pageable)));
     }
 
     @DeleteMapping("/{jobId}")

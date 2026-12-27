@@ -1,6 +1,7 @@
 package com.placementpilot.backend.job.controller;
 
 import com.placementpilot.backend.common.model.RoleCategory;
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.job.dto.JobCollectionDtos.EligibleJobResponse;
 import com.placementpilot.backend.job.dto.JobCollectionDtos.JobFilterOptionsResponse;
 import com.placementpilot.backend.job.dto.JobCollectionDtos.PublicJobDetailResponse;
@@ -46,7 +47,7 @@ public class UserJobController {
 
     @GetMapping
     @Operation(summary = "Search and filter active canonical job openings")
-    public ResponseEntity<Page<PublicJobSummaryResponse>> searchJobs(
+    public ResponseEntity<PageResponseDto<PublicJobSummaryResponse>> searchJobs(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) UUID companyId,
             @RequestParam(required = false) List<UUID> companyIds,
@@ -59,21 +60,21 @@ public class UserJobController {
             @RequestParam(required = false, defaultValue = "false") boolean fresherOnly,
             @PageableDefault(size = 20, sort = "postedAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        return ResponseEntity.ok(jobQueryService.searchPublicJobs(
+        return ResponseEntity.ok(PageResponseDto.from(jobQueryService.searchPublicJobs(
                 q, companyId, companyIds, location, locations, roleCategories,
-                employmentType, workMode, postedAfter, fresherOnly, pageable));
+                employmentType, workMode, postedAfter, fresherOnly, pageable)));
     }
 
     @GetMapping("/eligible")
     @Operation(summary = "Retrieve active jobs matching the authenticated candidate's saved preferences")
-    public ResponseEntity<Page<EligibleJobResponse>> getEligibleJobs(
+    public ResponseEntity<PageResponseDto<EligibleJobResponse>> getEligibleJobs(
             @AuthenticationPrincipal CustomUserDetails principal,
             @RequestParam(required = false) List<UUID> companyIds,
             @RequestParam(required = false) Instant postedAfter,
             @PageableDefault(size = 20, sort = "postedAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        return ResponseEntity.ok(jobQueryService.findEligibleJobs(
-                principal.getId(), companyIds, postedAfter, pageable));
+        return ResponseEntity.ok(PageResponseDto.from(jobQueryService.findEligibleJobs(
+                principal.getId(), companyIds, postedAfter, pageable)));
     }
 
     @GetMapping("/{jobId}")

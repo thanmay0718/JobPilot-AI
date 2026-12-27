@@ -1,6 +1,7 @@
 package com.placementpilot.backend.job.controller;
 
 import com.placementpilot.backend.common.exception.ResourceNotFoundException;
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.job.collection.JobCollectionOrchestrator;
 import com.placementpilot.backend.job.collection.JobCollectionRunService;
 import com.placementpilot.backend.job.dto.JobCollectionDtos.CollectionRunResponse;
@@ -76,14 +77,14 @@ public class AdminDiscoveryCollectionController {
     @GetMapping("/runs")
     @Transactional(readOnly = true)
     @Operation(summary = "List job collection runs with optional source and status filters")
-    public ResponseEntity<Page<CollectionRunResponse>> listRuns(
+    public ResponseEntity<PageResponseDto<CollectionRunResponse>> listRuns(
             @RequestParam(required = false) UUID sourceId,
             @RequestParam(required = false) CollectionRunStatus status,
             @PageableDefault(size = 20) Pageable pageable
     ) {
         Page<CollectionRunResponse> page = runService.listRuns(sourceId, status, pageable)
                 .map(AdminDiscoveryCollectionController::toRunResponse);
-        return ResponseEntity.ok(page);
+        return ResponseEntity.ok(PageResponseDto.from(page));
     }
 
     @GetMapping("/runs/{runId}")

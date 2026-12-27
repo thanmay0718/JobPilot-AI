@@ -21,7 +21,7 @@ export interface NavItemConfig {
 
 export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'overview', label: 'Overview', group: 'Workspace', implemented: true },
-  { id: 'discover', label: 'Discover Jobs', group: 'Workspace', implemented: false },
+  { id: 'discover', label: 'Discover Jobs', group: 'Workspace', implemented: true },
   { id: 'recommended', label: 'Recommended Jobs', group: 'Workspace', implemented: false },
   { id: 'saved', label: 'Saved Jobs', group: 'Workspace', implemented: false },
   { id: 'applications', label: 'Applications', group: 'Career', implemented: false },

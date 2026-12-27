@@ -311,6 +311,58 @@ export interface EmailVerificationRequestResult {
   message: string;
 }
 
+export interface JobLocationItem {
+  city: string | null;
+  state: string | null;
+  countryCode: string | null;
+  remote: boolean;
+  rawLocationText: string | null;
+}
+
+export interface PublicJobSummaryItem {
+  id: string;
+  companyId: string;
+  companyName: string;
+  title: string;
+  canonicalUrl: string;
+  roleCategory: RoleCategory | null;
+  workMode: string | null;
+  employmentType: string | null;
+  experienceMinYears: number | null;
+  experienceMaxYears: number | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string | null;
+  postedAt: string | null;
+  firstSeenAt: string | null;
+  locations: JobLocationItem[];
+}
+
+export interface PublicJobDetailItem extends PublicJobSummaryItem {
+  description: string | null;
+  requiredQualifications: string | null;
+  applicationDeadline: string | null;
+  status: string;
+}
+
+export interface EligibleJobItem {
+  job: PublicJobSummaryItem;
+  eligibilityStatus: 'CONFIRMED' | 'PARTIAL_UNKNOWN' | string;
+  notes?: string[];
+}
+
+export interface SavedJobItem {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  companyName: string;
+  jobStatus: string;
+  applicationUrl: string;
+  notes: string | null;
+  alreadyApplied: boolean;
+  savedAt: string;
+}
+
 export interface ApplicationItem {
   id: string;
   jobId: string;

@@ -17,6 +17,7 @@ import com.placementpilot.backend.application.dto.ApplicationDtos.UpdateIntervie
 import com.placementpilot.backend.application.service.ApplicationStatisticsService;
 import com.placementpilot.backend.application.service.ApplicationTrackingService;
 import com.placementpilot.backend.common.model.ApplicationStatus;
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.user.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -70,7 +71,7 @@ public class ApplicationController {
 
     @GetMapping
     @Operation(summary = "List, search, filter, and sort applications owned by the authenticated candidate")
-    public ResponseEntity<Page<ApplicationResponse>> list(
+    public ResponseEntity<PageResponseDto<ApplicationResponse>> list(
             @AuthenticationPrincipal CustomUserDetails principal,
             @RequestParam(required = false) ApplicationStatus status,
             @RequestParam(required = false) String company,
@@ -92,7 +93,7 @@ public class ApplicationController {
                         status, company, jobTitle, location, appliedFrom, appliedTo,
                         minMatchScore, maxMatchScore, resumeId, employmentType, workMode,
                         hasUpcomingInterviews, hasPendingFollowUp);
-        return ResponseEntity.ok(trackingService.listApplications(principal.getId(), criteria, pageable));
+        return ResponseEntity.ok(PageResponseDto.from(trackingService.listApplications(principal.getId(), criteria, pageable)));
     }
 
     @GetMapping("/statistics")

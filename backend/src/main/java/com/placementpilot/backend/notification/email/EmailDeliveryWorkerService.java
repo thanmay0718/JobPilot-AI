@@ -240,9 +240,10 @@ public class EmailDeliveryWorkerService {
         }
 
         // Security login notifications are independent of job/match/threshold/quiet-hours rules.
-        if (notification.getNotificationType() == NotificationType.SYSTEM_ALERT
+        boolean isLoginEmail = notification.getNotificationType() == NotificationType.SYSTEM_ALERT
                 && notification.getIdempotencyKey() != null
-                && notification.getIdempotencyKey().startsWith(LoginSecurityNotificationService.IDEMPOTENCY_PREFIX)) {
+                && notification.getIdempotencyKey().startsWith(LoginSecurityNotificationService.IDEMPOTENCY_PREFIX);
+        if (isLoginEmail) {
             LoginEmailPayload loginPayload = parseLoginPayload(notification.getPayloadJson());
             if (loginPayload == null) {
                 return PreparationResult.cancel("INVALID_PAYLOAD");
@@ -253,6 +254,13 @@ public class EmailDeliveryWorkerService {
             RenderedEmail rendered = loginEmailTemplateRenderer.render(
                     loginPayload, user.getEmail(), senderAddr, properties.getSenderName());
             return PreparationResult.ready(rendered);
+        }
+
+        // If login/verification flags are enabled independently without jobAlertEmailEnabled,
+        // never dispatch pending job alert emails accidentally.
+        if ((properties.isLoginEmailEnabled() || properties.isVerificationEmailEnabled())
+                && !properties.isJobAlertEmailEnabled()) {
+            return PreparationResult.deferIndefinite();
         }
 
         if (job == null || job.getStatus() != JobStatus.ACTIVE) {

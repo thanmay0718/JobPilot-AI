@@ -16,6 +16,9 @@ public class GmailProperties {
 
     private boolean enabled = false;
     private boolean dryRun = true;
+    private boolean verificationEmailEnabled = false;
+    private boolean loginEmailEnabled = false;
+    private boolean jobAlertEmailEnabled = false;
     private String clientId = "";
     private String clientSecret = "";
     private String refreshToken = "";
@@ -50,10 +53,20 @@ public class GmailProperties {
         return v == null || v.isBlank();
     }
 
+    public boolean hasCredentialsConfigured() {
+        return !isBlank(clientId) && !isBlank(clientSecret) && !isBlank(refreshToken) && !isBlank(senderAddress);
+    }
+
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public boolean isDryRun() { return dryRun; }
     public void setDryRun(boolean dryRun) { this.dryRun = dryRun; }
+    public boolean isVerificationEmailEnabled() { return verificationEmailEnabled; }
+    public void setVerificationEmailEnabled(boolean verificationEmailEnabled) { this.verificationEmailEnabled = verificationEmailEnabled; }
+    public boolean isLoginEmailEnabled() { return loginEmailEnabled; }
+    public void setLoginEmailEnabled(boolean loginEmailEnabled) { this.loginEmailEnabled = loginEmailEnabled; }
+    public boolean isJobAlertEmailEnabled() { return jobAlertEmailEnabled; }
+    public void setJobAlertEmailEnabled(boolean jobAlertEmailEnabled) { this.jobAlertEmailEnabled = jobAlertEmailEnabled; }
     public String getClientId() { return clientId; }
     public void setClientId(String clientId) { this.clientId = clientId; }
     public String getClientSecret() { return clientSecret; }

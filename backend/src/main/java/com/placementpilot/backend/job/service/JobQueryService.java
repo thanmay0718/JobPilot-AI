@@ -199,8 +199,16 @@ public class JobQueryService {
                 .distinct()
                 .toList();
 
+        List<String> customRoleLabels = preferredRoles.stream()
+                .map(PreferredRole::getCustomRoleLabel)
+                .filter(label -> label != null && !label.isBlank())
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+
         Specification<Job> spec = buildEligibleSpec(
                 roleCategories,
+                customRoleLabels,
                 preferredLocations,
                 remotePreference,
                 experienceLevel,
@@ -254,8 +262,16 @@ public class JobQueryService {
                 .distinct()
                 .toList();
 
+        List<String> customRoleLabels = preferredRoles.stream()
+                .map(PreferredRole::getCustomRoleLabel)
+                .filter(label -> label != null && !label.isBlank())
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+
         Specification<Job> spec = buildEligibleSpec(
                 roleCategories,
+                customRoleLabels,
                 preferredLocations,
                 remotePreference,
                 experienceLevel,
@@ -341,6 +357,7 @@ public class JobQueryService {
 
     private Specification<Job> buildEligibleSpec(
             List<RoleCategory> roleCategories,
+            List<String> customRoleLabels,
             List<PreferredLocation> preferredLocations,
             RemotePreference remotePreference,
             ExperienceLevel experienceLevel,
@@ -360,8 +377,19 @@ public class JobQueryService {
             if (postedAfter != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("postedAt"), postedAfter));
             }
-            if (roleCategories != null && !roleCategories.isEmpty()) {
-                predicates.add(root.get("roleCategory").in(roleCategories));
+            boolean hasCats = roleCategories != null && !roleCategories.isEmpty();
+            boolean hasCustoms = customRoleLabels != null && !customRoleLabels.isEmpty();
+            if (hasCats || hasCustoms) {
+                List<Predicate> rolePreds = new ArrayList<>();
+                if (hasCats) {
+                    rolePreds.add(root.get("roleCategory").in(roleCategories));
+                }
+                if (hasCustoms) {
+                    for (String label : customRoleLabels) {
+                        rolePreds.add(cb.like(root.get("normalizedTitle"), "%" + label + "%"));
+                    }
+                }
+                predicates.add(cb.or(rolePreds.toArray(Predicate[]::new)));
             }
 
             // Work mode filtering — UNSPECIFIED is never excluded.

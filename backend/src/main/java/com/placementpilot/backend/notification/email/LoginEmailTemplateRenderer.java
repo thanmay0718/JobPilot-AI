@@ -196,7 +196,7 @@ public class LoginEmailTemplateRenderer {
         StringBuilder mime = new StringBuilder(plainText.length() + html.length() + 512);
         mime.append("From: \"").append(safeFromName).append("\" <").append(safeFromAddr).append(">\r\n");
         mime.append("To: ").append(safeTo).append("\r\n");
-        mime.append("Subject: ").append(subject).append("\r\n");
+        mime.append("Subject: ").append(EmailTemplateRenderer.encodeHeaderUtf8(subject)).append("\r\n");
         mime.append("MIME-Version: 1.0\r\n");
         mime.append("Content-Type: multipart/alternative; boundary=\"").append(boundary).append("\"\r\n\r\n");
         mime.append("--").append(boundary).append("\r\n");

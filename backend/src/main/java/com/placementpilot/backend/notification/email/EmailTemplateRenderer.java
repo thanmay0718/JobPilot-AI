@@ -155,7 +155,7 @@ public class EmailTemplateRenderer {
         return null;
     }
 
-    private static String encodeHeaderUtf8(String value) {
+    public static String encodeHeaderUtf8(String value) {
         for (int i = 0; i < value.length(); i++) {
             if (value.charAt(i) > 127) {
                 return "=?UTF-8?B?" + Base64.getEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8)) + "?=";

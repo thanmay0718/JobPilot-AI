@@ -2,6 +2,7 @@ package com.placementpilot.backend.company.controller;
 
 import com.placementpilot.backend.common.exception.BusinessValidationException;
 import com.placementpilot.backend.company.dto.CompanyImportSummaryResponse;
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.company.dto.CompanyRequest;
 import com.placementpilot.backend.company.dto.CompanyResponse;
 import com.placementpilot.backend.company.dto.CompanySourceDtos.CompanySourceRequest;
@@ -63,14 +64,15 @@ public class AdminCompanyController {
 
     @GetMapping
     @Operation(summary = "List registered companies with pagination and filtering")
-    public ResponseEntity<Page<CompanyResponse>> listCompanies(
+    public ResponseEntity<PageResponseDto<CompanyResponse>> listCompanies(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) CompanyVerificationStatus verificationStatus,
             @RequestParam(required = false) CompanyIndustry industry,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(companyRegistryService.listCompanies(search, active, verificationStatus, industry, pageable));
+        return ResponseEntity.ok(PageResponseDto.from(
+                companyRegistryService.listCompanies(search, active, verificationStatus, industry, pageable)));
     }
 
     @GetMapping("/{id}")

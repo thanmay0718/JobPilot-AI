@@ -1,5 +1,6 @@
 package com.placementpilot.backend.matching.controller;
 
+import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchResponse;
 import com.placementpilot.backend.matching.dto.MatchDtos.MatchJobRequest;
 import com.placementpilot.backend.matching.service.JobMatchingService;
@@ -53,13 +54,13 @@ public class MatchController {
 
     @GetMapping
     @Operation(summary = "List latest match results for the authenticated candidate")
-    public ResponseEntity<Page<JobMatchResponse>> listLatest(
+    public ResponseEntity<PageResponseDto<JobMatchResponse>> listLatest(
             @AuthenticationPrincipal CustomUserDetails principal,
             @RequestParam(required = false) BigDecimal minScore,
             @RequestParam(required = false, defaultValue = "false") boolean qualifiedOnly,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(jobMatchingService.listLatestMatches(principal.getId(), minScore, qualifiedOnly, pageable));
+        return ResponseEntity.ok(PageResponseDto.from(jobMatchingService.listLatestMatches(principal.getId(), minScore, qualifiedOnly, pageable)));
     }
 
     @GetMapping("/{matchId}")
