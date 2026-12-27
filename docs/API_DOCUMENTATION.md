@@ -125,8 +125,16 @@ All endpoints require `ROLE_ADMIN` (`401` if unauthenticated, `403` for `ROLE_US
 ### 2.4 Companies & Jobs Public/Candidate Module (`/api/v1/companies`, `/api/v1/jobs`) — Planned
 - Browse tracked companies and discovered job postings with role/location/status filters.
 
-### 2.4 Matching Module (`/api/v1/matches`)
-- Retrieve personalized job matches sorted by `matchScore`, view skill gaps and AI rationale.
+### 2.4 Matching Module (`/api/v1/matches`) — Implemented (Task 1.10)
+All endpoints require a valid Bearer JWT access token; `userId` is derived strictly from the authenticated principal (`CustomUserDetails`).
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/v1/matches/jobs/{jobId}` | Compute and persist a versioned match snapshot (`isLatest=true`, preserving history) for an `ACTIVE` job using the candidate's parsed resume (optional `{ "resumeId": "..." }`), profile skills, and preferences (`200 OK`; `401` if unauthenticated; `404` if job/resume missing or unowned) |
+| `GET` | `/api/v1/matches` | Paginated latest matches for the authenticated candidate ordered by `matchScore DESC` (optional `minScore`, `page`, `size`) |
+| `GET` | `/api/v1/matches/{matchId}` | Retrieve a specific owned match snapshot and explanation (`404` if not found or owned by another user) |
+| `GET` | `/api/v1/matches/jobs/{jobId}` | Retrieve the latest match snapshot for an active job (`404` if not found) |
+| `GET` | `/api/v1/matches/jobs/{jobId}/history` | Retrieve all historical match snapshots for a job owned by the authenticated candidate ordered by `generatedAt DESC` |
 
 ### 2.5 Applications & Approval Module (`/api/v1/applications`)
 - List pending approvals, explicitly **approve** or **skip** an application, and update post-submission status.
@@ -143,7 +151,7 @@ All endpoints require `ROLE_ADMIN` (`401` if unauthenticated, `403` for `ROLE_US
 
 - `GET /health` — Service liveness/readiness check.
 - `POST /internal/v1/resume/parse` — Implemented (Task 1.9). Authenticated via `X-Service-Key` (`multipart/form-data`: `file`, `content_type`). Validates size/magic bytes (`PDF`/`DOCX`, rejecting legacy `.doc` with `UNSUPPORTED_FORMAT_FOR_PARSING`) and extracts structured skills, education, experiences, dates/duration, projects, confidence, and missing fields in memory without database access or PII logging.
-- `POST /internal/v1/match/score` — Planned: Compute match score, matched/missing skills, and rationale for a candidate-job pair (or batch).
+- `POST /internal/v1/match/score` — Implemented (Task 1.10). Authenticated via `X-Service-Key` (`application/json`). Deterministic algorithm `v1.0.0-deterministic`: normalizes skills, compares required/preferred job skills separately (`55%` weight: `80%` required / `20%` preferred), evaluates role (`20%`), experience (`15%`), and location/work-mode (`10%`) over **known** factors only, and returns `matchScore`, `dataCompletenessScore`, `confidenceLevel` (`HIGH`/`MEDIUM`/`LOW`), tri-state fit statuses (`MATCHED`/`PARTIAL`/`MISMATCH`/`UNKNOWN`), `unknownData`, and non-judgmental skill-gap explanations without database access or PII logging.
 - `POST /internal/v1/application/draft` — Planned: Generate optional tailored resume bullet suggestions or cover note for user review.
 
 ---

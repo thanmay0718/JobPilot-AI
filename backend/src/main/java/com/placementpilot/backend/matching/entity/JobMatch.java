@@ -2,6 +2,8 @@ package com.placementpilot.backend.matching.entity;
 
 import com.placementpilot.backend.common.entity.BaseAuditEntity;
 import com.placementpilot.backend.job.entity.Job;
+import com.placementpilot.backend.profile.entity.Resume;
+import com.placementpilot.backend.profile.entity.ResumeParseResult;
 import com.placementpilot.backend.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -46,6 +48,20 @@ public class JobMatch extends BaseAuditEntity {
 
     @Column(name = "role_relevance_score", nullable = false, precision = 5, scale = 2)
     private BigDecimal roleRelevanceScore;
+
+    @Column(name = "confidence_level", nullable = false, length = 20)
+    private String confidenceLevel = "LOW";
+
+    @Column(name = "data_completeness_score", nullable = false, precision = 5, scale = 2)
+    private BigDecimal dataCompletenessScore = BigDecimal.ZERO;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resume_id")
+    private Resume resume;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resume_parse_result_id")
+    private ResumeParseResult resumeParseResult;
 
     @Column(name = "location_compatible", nullable = false)
     private boolean locationCompatible;

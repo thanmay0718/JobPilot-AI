@@ -36,4 +36,7 @@ public class MatchExplanation extends BaseAuditEntity {
 
     @Column(name = "eligibility_notes", columnDefinition = "TEXT")
     private String eligibilityNotes;
+
+    @Column(name = "details_json", columnDefinition = "TEXT")
+    private String detailsJson;
 }

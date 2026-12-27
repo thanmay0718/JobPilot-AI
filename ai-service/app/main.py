@@ -4,8 +4,10 @@ from fastapi import Depends, FastAPI, File, Form, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.config import Settings
+from app.schemas.matching import MatchScoreRequest, MatchScoreResponse
 from app.schemas.resume_parse import ParseErrorResponse, ParsedResumeResponse
 from app.security import get_settings, verify_service_key
+from app.services.matching_engine import score_match
 from app.services.resume_parser import parse_resume_text
 from app.services.text_extractor import ResumeExtractionError, extract_resume_text
 
@@ -61,3 +63,23 @@ async def parse_resume(
                 detectedFormat=exc.detected_format,
             ).model_dump(),
         )
+
+
+@app.post(
+    "/internal/v1/match/score",
+    response_model=MatchScoreResponse,
+    dependencies=[Depends(verify_service_key)],
+)
+def compute_match_score(request: MatchScoreRequest):
+    started = time.monotonic()
+    result = score_match(request)
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+    logger.info(
+        "Match scored version=%s score=%.2f completeness=%.0f confidence=%s durationMs=%d",
+        result.algorithmVersion,
+        result.matchScore,
+        result.dataCompletenessScore,
+        result.confidenceLevel.value,
+        elapsed_ms,
+    )
+    return result

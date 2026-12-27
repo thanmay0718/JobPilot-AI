@@ -1,0 +1,539 @@
+package com.placementpilot.backend.matching.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.placementpilot.backend.common.exception.BusinessValidationException;
+import com.placementpilot.backend.common.exception.ResourceConflictException;
+import com.placementpilot.backend.common.exception.ResourceNotFoundException;
+import com.placementpilot.backend.job.entity.Job;
+import com.placementpilot.backend.job.entity.JobLocation;
+import com.placementpilot.backend.job.entity.JobSkill;
+import com.placementpilot.backend.job.entity.JobStatus;
+import com.placementpilot.backend.job.entity.SkillRequirementType;
+import com.placementpilot.backend.job.repository.JobLocationRepository;
+import com.placementpilot.backend.job.repository.JobRepository;
+import com.placementpilot.backend.job.repository.JobSkillRepository;
+import com.placementpilot.backend.matching.client.AiMatchingClient;
+import com.placementpilot.backend.matching.client.AiMatchingClient.AiMatchResult;
+import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchCandidateInput;
+import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchJobInput;
+import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchLocationInput;
+import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchScorePayload;
+import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchScoreRequest;
+import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchResponse;
+import com.placementpilot.backend.matching.dto.MatchDtos.MatchDetailsPayload;
+import com.placementpilot.backend.matching.dto.MatchDtos.MatchExplanationDto;
+import com.placementpilot.backend.matching.dto.MatchDtos.SkillComparisonDto;
+import com.placementpilot.backend.matching.entity.JobMatch;
+import com.placementpilot.backend.matching.entity.MatchExplanation;
+import com.placementpilot.backend.matching.entity.MatchingAlgorithmVersion;
+import com.placementpilot.backend.matching.repository.JobMatchRepository;
+import com.placementpilot.backend.matching.repository.MatchExplanationRepository;
+import com.placementpilot.backend.matching.repository.MatchingAlgorithmVersionRepository;
+import com.placementpilot.backend.profile.dto.ResumeParseDtos.ParsedResumeDataDto;
+import com.placementpilot.backend.profile.dto.ResumeParseDtos.ParsedSkillDto;
+import com.placementpilot.backend.profile.entity.Resume;
+import com.placementpilot.backend.profile.entity.ResumeParseResult;
+import com.placementpilot.backend.profile.entity.ResumeParseStatus;
+import com.placementpilot.backend.profile.entity.UserProfile;
+import com.placementpilot.backend.profile.repository.ResumeParseResultRepository;
+import com.placementpilot.backend.profile.repository.ResumeRepository;
+import com.placementpilot.backend.profile.repository.UserProfileRepository;
+import com.placementpilot.backend.skill.entity.JobPreference;
+import com.placementpilot.backend.skill.entity.PreferredLocation;
+import com.placementpilot.backend.skill.entity.PreferredRole;
+import com.placementpilot.backend.skill.entity.UserSkill;
+import com.placementpilot.backend.skill.repository.JobPreferenceRepository;
+import com.placementpilot.backend.skill.repository.PreferredLocationRepository;
+import com.placementpilot.backend.skill.repository.PreferredRoleRepository;
+import com.placementpilot.backend.skill.repository.UserSkillRepository;
+import com.placementpilot.backend.user.entity.User;
+import com.placementpilot.backend.user.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Orchestrates explainable, versioned resume-to-job matching while keeping PostgreSQL
+ * ownership strictly in {@code backend/} and preserving match history.
+ */
+@Service
+public class JobMatchingService {
+
+    private static final Logger log = LoggerFactory.getLogger(JobMatchingService.class);
+    private static final String DEFAULT_ALGO_VERSION = "v1.0.0-deterministic";
+    private static final String DEFAULT_ALGO_DESCRIPTION =
+            "Deterministic explainable matching using normalized required/preferred skills, role, experience, and location/work-mode fit with uncertainty tracking.";
+
+    private final JobMatchRepository jobMatchRepository;
+    private final MatchExplanationRepository matchExplanationRepository;
+    private final MatchingAlgorithmVersionRepository algorithmVersionRepository;
+    private final UserRepository userRepository;
+    private final UserProfileRepository userProfileRepository;
+    private final UserSkillRepository userSkillRepository;
+    private final JobPreferenceRepository jobPreferenceRepository;
+    private final PreferredRoleRepository preferredRoleRepository;
+    private final PreferredLocationRepository preferredLocationRepository;
+    private final ResumeRepository resumeRepository;
+    private final ResumeParseResultRepository resumeParseResultRepository;
+    private final JobRepository jobRepository;
+    private final JobSkillRepository jobSkillRepository;
+    private final JobLocationRepository jobLocationRepository;
+    private final AiMatchingClient aiMatchingClient;
+    private final ObjectMapper objectMapper;
+    private final TransactionTemplate readTx;
+    private final TransactionTemplate writeTx;
+
+    public JobMatchingService(
+            JobMatchRepository jobMatchRepository,
+            MatchExplanationRepository matchExplanationRepository,
+            MatchingAlgorithmVersionRepository algorithmVersionRepository,
+            UserRepository userRepository,
+            UserProfileRepository userProfileRepository,
+            UserSkillRepository userSkillRepository,
+            JobPreferenceRepository jobPreferenceRepository,
+            PreferredRoleRepository preferredRoleRepository,
+            PreferredLocationRepository preferredLocationRepository,
+            ResumeRepository resumeRepository,
+            ResumeParseResultRepository resumeParseResultRepository,
+            JobRepository jobRepository,
+            JobSkillRepository jobSkillRepository,
+            JobLocationRepository jobLocationRepository,
+            AiMatchingClient aiMatchingClient,
+            ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.jobMatchRepository = jobMatchRepository;
+        this.matchExplanationRepository = matchExplanationRepository;
+        this.algorithmVersionRepository = algorithmVersionRepository;
+        this.userRepository = userRepository;
+        this.userProfileRepository = userProfileRepository;
+        this.userSkillRepository = userSkillRepository;
+        this.jobPreferenceRepository = jobPreferenceRepository;
+        this.preferredRoleRepository = preferredRoleRepository;
+        this.preferredLocationRepository = preferredLocationRepository;
+        this.resumeRepository = resumeRepository;
+        this.resumeParseResultRepository = resumeParseResultRepository;
+        this.jobRepository = jobRepository;
+        this.jobSkillRepository = jobSkillRepository;
+        this.jobLocationRepository = jobLocationRepository;
+        this.aiMatchingClient = aiMatchingClient;
+        this.objectMapper = objectMapper;
+        this.readTx = new TransactionTemplate(transactionManager);
+        this.readTx.setReadOnly(true);
+        this.writeTx = new TransactionTemplate(transactionManager);
+    }
+
+    public JobMatchResponse scoreJobForUser(UUID userId, UUID jobId, UUID requestedResumeId) {
+        PreparedMatchInput prepared = readTx.execute(status -> prepareMatchInput(userId, jobId, requestedResumeId));
+        if (prepared == null) {
+            throw new IllegalStateException("Failed to prepare match input.");
+        }
+
+        // Execute external AI HTTP call outside any database transaction to avoid holding connections across I/O.
+        AiMatchResult aiResult = aiMatchingClient.scoreMatch(prepared.aiRequest());
+        if (!aiResult.succeeded()) {
+            log.warn("AI matching failed jobId={} errorCode={}", jobId, aiResult.errorCode());
+            throw new BusinessValidationException(aiResult.errorCode() + ": " + aiResult.errorSummary());
+        }
+
+        try {
+            return writeTx.execute(status -> persistMatchResult(userId, jobId, prepared, aiResult.payload()));
+        } catch (DataIntegrityViolationException ex) {
+            log.warn("Concurrent match creation conflict userId={} jobId={}", userId, jobId);
+            throw new ResourceConflictException(
+                    "A concurrent match request is already being processed for this job. Please retry."
+            );
+        }
+    }
+
+    private PreparedMatchInput prepareMatchInput(UUID userId, UUID jobId, UUID requestedResumeId) {
+        if (!userRepository.existsById(userId)) {
+            throw new ResourceNotFoundException("User not found.");
+        }
+
+        Job job = jobRepository.findById(jobId)
+                .filter(j -> j.getStatus() == JobStatus.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException("Active job not found."));
+
+        Resume resume = resolveResumeForUser(userId, requestedResumeId);
+        ResumeParseResult parseResult = resolveParsedResult(resume);
+
+        List<String> skillSources = new ArrayList<>();
+        Set<String> candidateSkills = new LinkedHashSet<>();
+        Integer totalExpMonths = null;
+        String expDurationStatus = "UNKNOWN";
+        String resumeConfidence = "UNKNOWN";
+        boolean hasParsedResume = false;
+
+        if (parseResult != null && parseResult.getParseStatus() == ResumeParseStatus.PARSED) {
+            hasParsedResume = true;
+            resumeConfidence = nonBlankOrDefault(parseResult.getOverallConfidence(), "UNKNOWN");
+            totalExpMonths = parseResult.getTotalExperienceMonths();
+            expDurationStatus = nonBlankOrDefault(parseResult.getExperienceDurationStatus(), "UNKNOWN");
+            ParsedResumeDataDto parsed = readJson(parseResult.getParsedPayloadJson(), ParsedResumeDataDto.class);
+            if (parsed != null && parsed.skills() != null) {
+                int before = candidateSkills.size();
+                for (ParsedSkillDto s : parsed.skills()) {
+                    if (s.normalizedName() != null && !s.normalizedName().isBlank()) {
+                        candidateSkills.add(s.normalizedName().trim());
+                    } else if (s.name() != null && !s.name().isBlank()) {
+                        candidateSkills.add(s.name().trim());
+                    }
+                }
+                if (candidateSkills.size() > before) {
+                    skillSources.add("PARSED_RESUME");
+                }
+            }
+        }
+
+        List<UserSkill> profileSkills = userSkillRepository.findByUserId(userId);
+        if (!profileSkills.isEmpty()) {
+            int before = candidateSkills.size();
+            for (UserSkill us : profileSkills) {
+                if (us.getSkill() != null && us.getSkill().getName() != null && !us.getSkill().getName().isBlank()) {
+                    candidateSkills.add(us.getSkill().getName().trim());
+                }
+            }
+            if (candidateSkills.size() > before || !skillSources.contains("PROFILE_SKILLS")) {
+                skillSources.add("PROFILE_SKILLS");
+            }
+        }
+
+        UserProfile profile = userProfileRepository.findByUserId(userId).orElse(null);
+        Integer graduationYear = profile != null && profile.getGraduationYear() != null
+                ? profile.getGraduationYear().intValue() : null;
+
+        JobPreference pref = jobPreferenceRepository.findByUserId(userId).orElse(null);
+        String remotePreference = pref != null && pref.getRemotePreference() != null
+                ? pref.getRemotePreference().name() : null;
+
+        List<String> preferredRoles = preferredRoleRepository.findByUserIdOrderByPriorityRankAsc(userId).stream()
+                .map(PreferredRole::getRoleCategory)
+                .filter(rc -> rc != null)
+                .map(Enum::name)
+                .distinct()
+                .sorted()
+                .toList();
+
+        List<String> preferredLocations = preferredLocationRepository.findByUserId(userId).stream()
+                .map(PreferredLocation::getCity)
+                .filter(c -> c != null && !c.isBlank())
+                .map(String::trim)
+                .distinct()
+                .sorted()
+                .toList();
+
+        List<JobSkill> jobSkills = jobSkillRepository.findByJobId(jobId);
+        List<String> requiredSkills = new ArrayList<>();
+        List<String> preferredJobSkills = new ArrayList<>();
+        for (JobSkill js : jobSkills) {
+            String name = js.getSkill() != null ? js.getSkill().getName() : null;
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            if (js.getRequirementType() == SkillRequirementType.REQUIRED) {
+                requiredSkills.add(name.trim());
+            } else {
+                preferredJobSkills.add(name.trim());
+            }
+        }
+
+        List<AiMatchLocationInput> locations = jobLocationRepository.findByJobId(jobId).stream()
+                .map(this::toLocationInput)
+                .toList();
+
+        AiMatchScoreRequest aiRequest = new AiMatchScoreRequest(
+                new AiMatchCandidateInput(
+                        new ArrayList<>(candidateSkills),
+                        totalExpMonths,
+                        expDurationStatus,
+                        resumeConfidence,
+                        graduationYear,
+                        preferredRoles,
+                        preferredLocations,
+                        remotePreference,
+                        hasParsedResume
+                ),
+                new AiMatchJobInput(
+                        job.getTitle(),
+                        job.getRoleCategory() != null ? job.getRoleCategory().name() : null,
+                        requiredSkills,
+                        preferredJobSkills,
+                        job.getExperienceMinYears() != null ? job.getExperienceMinYears().doubleValue() : null,
+                        job.getExperienceMaxYears() != null ? job.getExperienceMaxYears().doubleValue() : null,
+                        job.getGraduationYearMin() != null ? job.getGraduationYearMin().intValue() : null,
+                        job.getGraduationYearMax() != null ? job.getGraduationYearMax().intValue() : null,
+                        job.getWorkMode() != null ? job.getWorkMode().name() : null,
+                        locations
+                )
+        );
+
+        return new PreparedMatchInput(
+                aiRequest,
+                resume != null ? resume.getId() : null,
+                parseResult != null ? parseResult.getId() : null,
+                skillSources
+        );
+    }
+
+    private JobMatchResponse persistMatchResult(
+            UUID userId,
+            UUID jobId,
+            PreparedMatchInput prepared,
+            AiMatchScorePayload payload
+    ) {
+        User user = userRepository.getReferenceById(userId);
+        Job job = jobRepository.findById(jobId)
+                .filter(j -> j.getStatus() == JobStatus.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException("Active job not found."));
+        Resume resume = prepared.resumeId() != null ? resumeRepository.findById(prepared.resumeId()).orElse(null) : null;
+        ResumeParseResult parseResult = prepared.resumeParseResultId() != null
+                ? resumeParseResultRepository.findById(prepared.resumeParseResultId()).orElse(null) : null;
+
+        MatchingAlgorithmVersion algoVersion = resolveAlgorithmVersion(payload.algorithmVersion());
+        Instant now = Instant.now();
+
+        // Preserve history: mark previous latest row as non-latest before inserting the new snapshot.
+        Optional<JobMatch> existingLatest = jobMatchRepository.findByUserIdAndJobIdAndLatestTrue(userId, jobId);
+        if (existingLatest.isPresent()) {
+            JobMatch prev = existingLatest.get();
+            prev.setLatest(false);
+            jobMatchRepository.saveAndFlush(prev);
+        }
+
+        JobMatch match = new JobMatch();
+        match.setUser(user);
+        match.setJob(job);
+        match.setAlgorithmVersion(algoVersion);
+        match.setResume(resume);
+        match.setResumeParseResult(parseResult);
+        match.setMatchScore(scaleScore(payload.matchScore()));
+        match.setSkillMatchScore(scaleScore(payload.skillMatchScore()));
+        match.setRoleRelevanceScore(scaleScore(payload.roleRelevanceScore()));
+        match.setDataCompletenessScore(scaleScore(payload.dataCompletenessScore()));
+        match.setConfidenceLevel(nonBlankOrDefault(payload.confidenceLevel(), "LOW"));
+        match.setLocationCompatible("MATCHED".equalsIgnoreCase(payload.locationFit()));
+        match.setGraduationEligible("MATCHED".equalsIgnoreCase(payload.graduationFit()));
+        match.setExperienceCompatible("MATCHED".equalsIgnoreCase(payload.experienceFit()));
+        match.setLatest(true);
+        match.setStale(false);
+        match.setGeneratedAt(now);
+        match = jobMatchRepository.saveAndFlush(match);
+
+        MatchDetailsPayload details = new MatchDetailsPayload(
+                nonBlankOrDefault(payload.experienceFit(), "UNKNOWN"),
+                nonBlankOrDefault(payload.locationFit(), "UNKNOWN"),
+                nonBlankOrDefault(payload.workModeFit(), "UNKNOWN"),
+                nonBlankOrDefault(payload.graduationFit(), "UNKNOWN"),
+                payload.skills() != null ? payload.skills()
+                        : new SkillComparisonDto(List.of(), List.of(), List.of(), List.of()),
+                payload.factors() != null ? payload.factors() : List.of(),
+                payload.unknownData() != null ? payload.unknownData() : List.of(),
+                prepared.skillSources()
+        );
+
+        MatchExplanation explanation = new MatchExplanation();
+        explanation.setJobMatch(match);
+        explanation.setSummary(nonBlankOrDefault(payload.summary(), "Match explanation unavailable."));
+        explanation.setMatchedSkillsSummary(payload.matchedSkillsSummary());
+        explanation.setMissingSkillsSummary(payload.missingSkillsSummary());
+        explanation.setEligibilityNotes(payload.eligibilityNotes());
+        explanation.setDetailsJson(writeJson(details));
+        explanation = matchExplanationRepository.save(explanation);
+
+        log.info("Match computed matchId={} jobId={} algo={} score={} confidence={}",
+                match.getId(), jobId, algoVersion.getVersionCode(), match.getMatchScore(), match.getConfidenceLevel());
+        return toResponse(match, explanation, details);
+    }
+
+    private record PreparedMatchInput(
+            AiMatchScoreRequest aiRequest,
+            UUID resumeId,
+            UUID resumeParseResultId,
+            List<String> skillSources
+    ) {
+    }
+
+    @Transactional(readOnly = true)
+    public Page<JobMatchResponse> listLatestMatches(UUID userId, BigDecimal minScore, Pageable pageable) {
+        Page<JobMatch> page = minScore != null
+                ? jobMatchRepository.findByUserIdAndLatestTrueAndMatchScoreGreaterThanEqualOrderByMatchScoreDesc(
+                        userId, minScore, pageable)
+                : jobMatchRepository.findByUserIdAndLatestTrueOrderByMatchScoreDesc(userId, pageable);
+        return page.map(this::toResponseWithExplanation);
+    }
+
+    @Transactional(readOnly = true)
+    public JobMatchResponse getMatchById(UUID userId, UUID matchId) {
+        JobMatch match = jobMatchRepository.findByIdAndUserId(matchId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found."));
+        return toResponseWithExplanation(match);
+    }
+
+    @Transactional(readOnly = true)
+    public JobMatchResponse getLatestMatchForJob(UUID userId, UUID jobId) {
+        JobMatch match = jobMatchRepository.findByUserIdAndJobIdAndLatestTrue(userId, jobId)
+                .orElseThrow(() -> new ResourceNotFoundException("Match not found for job."));
+        return toResponseWithExplanation(match);
+    }
+
+    @Transactional(readOnly = true)
+    public List<JobMatchResponse> getMatchHistoryForJob(UUID userId, UUID jobId) {
+        return jobMatchRepository.findByUserIdAndJobIdOrderByGeneratedAtDesc(userId, jobId).stream()
+                .map(this::toResponseWithExplanation)
+                .toList();
+    }
+
+    @Transactional
+    public int markStaleForUser(UUID userId) {
+        return jobMatchRepository.markLatestStaleByUserId(userId);
+    }
+
+    @Transactional
+    public int markStaleForJob(UUID jobId) {
+        return jobMatchRepository.markLatestStaleByJobId(jobId);
+    }
+
+    private Resume resolveResumeForUser(UUID userId, UUID requestedResumeId) {
+        if (requestedResumeId != null) {
+            return resumeRepository.findByIdAndUserId(requestedResumeId, userId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Resume not found."));
+        }
+        Optional<Resume> primary = resumeRepository.findByUserIdAndPrimaryTrue(userId);
+        if (primary.isPresent()) {
+            return primary.get();
+        }
+        List<Resume> all = resumeRepository.findByUserIdOrderByUploadedAtDesc(userId);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    private ResumeParseResult resolveParsedResult(Resume resume) {
+        if (resume == null) {
+            return null;
+        }
+        return resumeParseResultRepository.findByResumeId(resume.getId()).orElse(null);
+    }
+
+    private MatchingAlgorithmVersion resolveAlgorithmVersion(String versionCodeRaw) {
+        String versionCode = nonBlankOrDefault(versionCodeRaw, DEFAULT_ALGO_VERSION);
+        return algorithmVersionRepository.findByVersionCode(versionCode)
+                .orElseGet(() -> {
+                    MatchingAlgorithmVersion v = new MatchingAlgorithmVersion();
+                    v.setVersionCode(versionCode);
+                    v.setDescription(DEFAULT_ALGO_DESCRIPTION);
+                    v.setActive(true);
+                    return algorithmVersionRepository.save(v);
+                });
+    }
+
+    private AiMatchLocationInput toLocationInput(JobLocation loc) {
+        return new AiMatchLocationInput(loc.getCity(), loc.getState(), loc.getCountryCode(), loc.isRemote());
+    }
+
+    private JobMatchResponse toResponseWithExplanation(JobMatch match) {
+        MatchExplanation explanation = matchExplanationRepository.findByJobMatchId(match.getId()).orElse(null);
+        MatchDetailsPayload details = explanation != null
+                ? readJson(explanation.getDetailsJson(), MatchDetailsPayload.class)
+                : null;
+        return toResponse(match, explanation, details);
+    }
+
+    private JobMatchResponse toResponse(
+            JobMatch match,
+            MatchExplanation explanation,
+            MatchDetailsPayload details
+    ) {
+        SkillComparisonDto skills = details != null && details.skills() != null
+                ? details.skills()
+                : new SkillComparisonDto(List.of(), List.of(), List.of(), List.of());
+        MatchExplanationDto explDto = explanation != null
+                ? new MatchExplanationDto(
+                        explanation.getSummary(),
+                        explanation.getMatchedSkillsSummary(),
+                        explanation.getMissingSkillsSummary(),
+                        explanation.getEligibilityNotes()
+                )
+                : null;
+        return new JobMatchResponse(
+                match.getId(),
+                match.getJob().getId(),
+                match.getJob().getTitle(),
+                match.getJob().getCompany().getName(),
+                match.getJob().getStatus().name(),
+                match.getResume() != null ? match.getResume().getId() : null,
+                match.getResumeParseResult() != null ? match.getResumeParseResult().getId() : null,
+                match.getAlgorithmVersion().getVersionCode(),
+                match.getMatchScore(),
+                match.getSkillMatchScore(),
+                match.getRoleRelevanceScore(),
+                match.getDataCompletenessScore(),
+                match.getConfidenceLevel(),
+                match.isLocationCompatible(),
+                match.isGraduationEligible(),
+                match.isExperienceCompatible(),
+                details != null ? details.experienceFit() : "UNKNOWN",
+                details != null ? details.locationFit() : "UNKNOWN",
+                details != null ? details.workModeFit() : "UNKNOWN",
+                details != null ? details.graduationFit() : "UNKNOWN",
+                match.isLatest(),
+                match.isStale(),
+                match.getGeneratedAt(),
+                skills,
+                details != null && details.factors() != null ? details.factors() : List.of(),
+                details != null && details.unknownData() != null ? details.unknownData() : List.of(),
+                details != null && details.candidateSkillSources() != null ? details.candidateSkillSources() : List.of(),
+                explDto
+        );
+    }
+
+    private BigDecimal scaleScore(BigDecimal raw) {
+        if (raw == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal clamped = raw.max(BigDecimal.ZERO).min(new BigDecimal("100"));
+        return clamped.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private String writeJson(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException ex) {
+            return null;
+        }
+    }
+
+    private <T> T readJson(String json, Class<T> type) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String nonBlankOrDefault(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value.trim();
+    }
+}

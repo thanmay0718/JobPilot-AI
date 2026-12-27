@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.placementpilot.backend.common.exception.ResourceNotFoundException;
+import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.profile.client.AiResumeParserClient;
 import com.placementpilot.backend.profile.client.AiResumeParserClient.AiParseResult;
 import com.placementpilot.backend.profile.dto.ResumeParseDtos.AiParseSuccessPayload;
@@ -17,6 +18,7 @@ import com.placementpilot.backend.profile.repository.ResumeRepository;
 import com.placementpilot.backend.profile.storage.ResumeStorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,14 +43,17 @@ public class ResumeParsingService {
     private final ResumeParseResultRepository parseResultRepository;
     private final ResumeStorageService storageService;
     private final AiResumeParserClient aiClient;
+    private final JobMatchRepository jobMatchRepository;
     private final ObjectMapper objectMapper;
     private final long maxFileSizeBytes;
 
+    @Autowired
     public ResumeParsingService(
             ResumeRepository resumeRepository,
             ResumeParseResultRepository parseResultRepository,
             ResumeStorageService storageService,
             AiResumeParserClient aiClient,
+            JobMatchRepository jobMatchRepository,
             ObjectMapper objectMapper,
             @Value("${app.resume.max-file-size-bytes:5242880}") long maxFileSizeBytes
     ) {
@@ -56,8 +61,20 @@ public class ResumeParsingService {
         this.parseResultRepository = parseResultRepository;
         this.storageService = storageService;
         this.aiClient = aiClient;
+        this.jobMatchRepository = jobMatchRepository;
         this.objectMapper = objectMapper;
         this.maxFileSizeBytes = maxFileSizeBytes;
+    }
+
+    public ResumeParsingService(
+            ResumeRepository resumeRepository,
+            ResumeParseResultRepository parseResultRepository,
+            ResumeStorageService storageService,
+            AiResumeParserClient aiClient,
+            ObjectMapper objectMapper,
+            long maxFileSizeBytes
+    ) {
+        this(resumeRepository, parseResultRepository, storageService, aiClient, null, objectMapper, maxFileSizeBytes);
     }
 
     @Transactional
@@ -117,6 +134,10 @@ public class ResumeParsingService {
         resume.setParseStatus(ResumeParseStatus.PARSED);
         resume.setParsedAt(now);
         resumeRepository.save(resume);
+
+        if (jobMatchRepository != null) {
+            jobMatchRepository.markLatestStaleByUserId(userId);
+        }
 
         log.info("Resume parsed successfully resumeId={} format={} confidence={}",
                 resumeId, entity.getDetectedFormat(), entity.getOverallConfidence());
