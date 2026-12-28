@@ -213,6 +213,7 @@ class GmailQueueSmokeTest {
             assertEquals(0, queue.count());
             UUID id = seed(tx, self, payload, mapper);
             config.setEnabled(true); // Private instance only. No scheduler bean exists.
+            config.setJobAlertEmailEnabled(true);
             config.setDryRun(true);
             config.setRecipientAllowlist(List.of(self));
             config.setBatchSize(1);

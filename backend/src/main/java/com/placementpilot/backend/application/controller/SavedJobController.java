@@ -20,8 +20,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -46,12 +48,26 @@ public class SavedJobController {
     }
 
     @GetMapping
-    @Operation(summary = "List saved jobs for the authenticated candidate")
+    @Operation(summary = "List saved jobs for the authenticated candidate with server-side search, filters, pagination, and sorting")
     public ResponseEntity<PageResponseDto<SavedJobResponse>> listSavedJobs(
             @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Boolean applied,
+            @RequestParam(required = false) String sortBy,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(PageResponseDto.from(savedJobService.listSavedJobs(principal.getId(), pageable)));
+        return ResponseEntity.ok(PageResponseDto.from(
+                savedJobService.listSavedJobs(principal.getId(), q, status, applied, sortBy, pageable)));
+    }
+
+    @GetMapping("/status")
+    @Operation(summary = "Bounded bulk lookup of saved job IDs owned by the authenticated candidate (max 100)")
+    public ResponseEntity<List<UUID>> lookupSavedStatus(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestParam List<UUID> jobIds
+    ) {
+        return ResponseEntity.ok(savedJobService.findSavedJobIds(principal.getId(), jobIds));
     }
 
     @DeleteMapping("/{jobId}")

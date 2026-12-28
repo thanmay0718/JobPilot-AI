@@ -5,11 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.placementpilot.backend.common.exception.BusinessValidationException;
 import com.placementpilot.backend.common.exception.ResourceConflictException;
 import com.placementpilot.backend.common.exception.ResourceNotFoundException;
+import com.placementpilot.backend.application.entity.SavedJob;
 import com.placementpilot.backend.job.entity.Job;
+import com.placementpilot.backend.job.entity.JobEmploymentType;
 import com.placementpilot.backend.job.entity.JobLocation;
 import com.placementpilot.backend.job.entity.JobSkill;
 import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.job.entity.SkillRequirementType;
+import com.placementpilot.backend.job.entity.WorkMode;
 import com.placementpilot.backend.job.repository.JobLocationRepository;
 import com.placementpilot.backend.job.repository.JobRepository;
 import com.placementpilot.backend.job.repository.JobSkillRepository;
@@ -27,6 +30,7 @@ import com.placementpilot.backend.matching.dto.MatchDtos.MatchExplanationDto;
 import com.placementpilot.backend.matching.dto.MatchDtos.SkillComparisonDto;
 import com.placementpilot.backend.matching.entity.JobMatch;
 import com.placementpilot.backend.matching.entity.MatchExplanation;
+import com.placementpilot.backend.matching.entity.MatchQualificationStatus;
 import com.placementpilot.backend.matching.entity.MatchingAlgorithmVersion;
 import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.matching.repository.MatchExplanationRepository;
@@ -53,12 +57,18 @@ import com.placementpilot.backend.skill.repository.PreferredRoleRepository;
 import com.placementpilot.backend.skill.repository.UserSkillRepository;
 import com.placementpilot.backend.user.entity.User;
 import com.placementpilot.backend.user.repository.UserRepository;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -481,17 +491,98 @@ public class JobMatchingService {
 
     @Transactional(readOnly = true)
     public Page<JobMatchResponse> listLatestMatches(UUID userId, BigDecimal minScore, boolean qualifiedOnly, Pageable pageable) {
-        Page<JobMatch> page;
-        if (qualifiedOnly) {
-            page = jobMatchRepository.findActiveQualifiedLatestMatches(
-                    userId, com.placementpilot.backend.matching.entity.MatchQualificationStatus.QUALIFIED, pageable);
-        } else if (minScore != null) {
-            page = jobMatchRepository.findByUserIdAndLatestTrueAndMatchScoreGreaterThanEqualOrderByMatchScoreDesc(
-                    userId, minScore, pageable);
-        } else {
-            page = jobMatchRepository.findByUserIdAndLatestTrueOrderByMatchScoreDesc(userId, pageable);
+        return listLatestMatches(userId, null, null, null, null, null, minScore, qualifiedOnly, false, null, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<JobMatchResponse> listLatestMatches(
+            UUID userId,
+            String query,
+            String location,
+            WorkMode workMode,
+            JobEmploymentType employmentType,
+            String confidenceLevel,
+            BigDecimal minScore,
+            boolean qualifiedOnly,
+            boolean savedOnly,
+            Instant postedAfter,
+            String sortBy,
+            Pageable pageable
+    ) {
+        Sort sort = resolveMatchSort(sortBy);
+        int pageSize = Math.min(Math.max(1, pageable.getPageSize()), 100);
+        Pageable effectivePageable = PageRequest.of(Math.max(0, pageable.getPageNumber()), pageSize, sort);
+
+        Specification<JobMatch> spec = (root, cq, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("user").get("id"), userId));
+            predicates.add(cb.isTrue(root.get("latest")));
+
+            if (qualifiedOnly) {
+                predicates.add(cb.isFalse(root.get("stale")));
+                predicates.add(cb.equal(root.get("qualificationStatus"), MatchQualificationStatus.QUALIFIED));
+                predicates.add(cb.equal(root.get("job").get("status"), JobStatus.ACTIVE));
+            }
+            if (minScore != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("matchScore"), minScore));
+            }
+            if (confidenceLevel != null && !confidenceLevel.isBlank()) {
+                predicates.add(cb.equal(cb.upper(root.get("confidenceLevel")), confidenceLevel.trim().toUpperCase(java.util.Locale.ROOT)));
+            }
+            if (workMode != null) {
+                predicates.add(cb.equal(root.get("job").get("workMode"), workMode));
+            }
+            if (employmentType != null) {
+                predicates.add(cb.equal(root.get("job").get("employmentType"), employmentType));
+            }
+            if (postedAfter != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        cb.coalesce(root.get("job").get("postedAt"), root.get("job").get("firstSeenAt")),
+                        postedAfter
+                ));
+            }
+            if (query != null && !query.isBlank()) {
+                String pattern = "%" + query.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("job").get("title")), pattern),
+                        cb.like(cb.lower(root.get("job").get("company").get("name")), pattern)
+                ));
+            }
+            if (location != null && !location.isBlank()) {
+                String locPattern = "%" + location.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+                Subquery<UUID> locSub = cq.subquery(UUID.class);
+                Root<JobLocation> locRoot = locSub.from(JobLocation.class);
+                locSub.select(locRoot.get("job").get("id"))
+                        .where(cb.or(
+                                cb.like(cb.lower(cb.coalesce(locRoot.get("city"), "")), locPattern),
+                                cb.like(cb.lower(cb.coalesce(locRoot.get("state"), "")), locPattern),
+                                cb.like(cb.lower(cb.coalesce(locRoot.get("rawLocationText"), "")), locPattern)
+                        ));
+                predicates.add(root.get("job").get("id").in(locSub));
+            }
+            if (savedOnly) {
+                Subquery<UUID> savedSub = cq.subquery(UUID.class);
+                Root<SavedJob> savedRoot = savedSub.from(SavedJob.class);
+                savedSub.select(savedRoot.get("job").get("id"))
+                        .where(cb.equal(savedRoot.get("user").get("id"), userId));
+                predicates.add(root.get("job").get("id").in(savedSub));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return jobMatchRepository.findAll(spec, effectivePageable).map(this::toResponseWithExplanation);
+    }
+
+    private static Sort resolveMatchSort(String sortBy) {
+        if (sortBy == null || sortBy.isBlank()) {
+            return Sort.by(Sort.Order.desc("matchScore"), Sort.Order.desc("generatedAt"), Sort.Order.asc("id"));
         }
-        return page.map(this::toResponseWithExplanation);
+        return switch (sortBy.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "posted_desc", "newest" -> Sort.by(Sort.Order.desc("job.postedAt"), Sort.Order.desc("job.firstSeenAt"), Sort.Order.desc("matchScore"), Sort.Order.asc("id"));
+            case "matched_desc", "recent" -> Sort.by(Sort.Order.desc("generatedAt"), Sort.Order.desc("matchScore"), Sort.Order.asc("id"));
+            case "company_asc", "company" -> Sort.by(Sort.Order.asc("job.company.name"), Sort.Order.desc("matchScore"), Sort.Order.asc("id"));
+            default -> Sort.by(Sort.Order.desc("matchScore"), Sort.Order.desc("generatedAt"), Sort.Order.asc("id"));
+        };
     }
 
     @Transactional(readOnly = true)
@@ -585,12 +676,25 @@ public class JobMatchingService {
                         explanation.getEligibilityNotes()
                 )
                 : null;
+        Job job = match.getJob();
+        String formattedLocation = formatJobLocation(job.getId());
         return new JobMatchResponse(
                 match.getId(),
-                match.getJob().getId(),
-                match.getJob().getTitle(),
-                match.getJob().getCompany().getName(),
-                match.getJob().getStatus().name(),
+                job.getId(),
+                job.getTitle(),
+                job.getCompany().getName(),
+                job.getStatus().name(),
+                job.getCanonicalUrl(),
+                formattedLocation,
+                job.getWorkMode() != null ? job.getWorkMode().name() : null,
+                job.getEmploymentType() != null ? job.getEmploymentType().name() : null,
+                job.getExperienceMinYears(),
+                job.getExperienceMaxYears(),
+                job.getSalaryMin(),
+                job.getSalaryMax(),
+                job.getSalaryCurrency(),
+                job.getPostedAt(),
+                job.getFirstSeenAt(),
                 match.getResume() != null ? match.getResume().getId() : null,
                 match.getResumeParseResult() != null ? match.getResumeParseResult().getId() : null,
                 match.getAlgorithmVersion().getVersionCode(),
@@ -617,6 +721,22 @@ public class JobMatchingService {
                 match.getQualificationStatus() != null ? match.getQualificationStatus().name() : null,
                 match.getQualificationReason()
         );
+    }
+
+    private String formatJobLocation(UUID jobId) {
+        List<JobLocation> locs = jobLocationRepository.findByJobId(jobId);
+        if (locs == null || locs.isEmpty()) {
+            return null;
+        }
+        return locs.stream()
+                .map(l -> l.isRemote() ? "Remote"
+                        : (l.getCity() != null && !l.getCity().isBlank() ? l.getCity().trim()
+                        : (l.getRawLocationText() != null ? l.getRawLocationText().trim() : "")))
+                .filter(s -> !s.isBlank())
+                .distinct()
+                .limit(2)
+                .reduce((a, b) -> a + ", " + b)
+                .orElse(null);
     }
 
     private BigDecimal scaleScore(BigDecimal raw) {

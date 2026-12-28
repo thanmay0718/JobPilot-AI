@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../api/client';
 import type { JobMatchItem, PublicJobDetailItem, PublicJobSummaryItem } from '../../api/models';
-import { jobsApi, matchesApi, savedJobsApi } from '../../api/services';
+import { jobsApi, matchesApi } from '../../api/services';
+import { useSavedJobs } from '../../state/SavedJobsContext';
 import { Button } from '../../components/ui/Button';
 import { ArrowUpRightIcon, SearchIcon } from '../../components/ui/Icons';
 import { MatchRing } from '../../components/ui/MatchRing';
@@ -61,8 +62,7 @@ export function DiscoverJobsPage({
   const [error, setError] = useState<string | null>(null);
 
   const [matchMap, setMatchMap] = useState<Record<string, JobMatchItem>>({});
-  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const { savedIds, busyIds, syncStatusForJobIds, toggleSave } = useSavedJobs();
 
   const [selectedJob, setSelectedJob] = useState<PublicJobSummaryItem | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<PublicJobDetailItem | null>(null);
@@ -78,12 +78,8 @@ export function DiscoverJobsPage({
     return () => window.clearTimeout(t);
   }, [query]);
 
-  // Preload saved jobs and latest matches once (no N+1 per job card).
+  // Preload latest matches once (no N+1 per job card). Saved status uses shared SavedJobsContext.
   useEffect(() => {
-    savedJobsApi
-      .list(200)
-      .then((res) => setSavedIds(new Set((res.content ?? []).map((s) => s.jobId))))
-      .catch(() => {});
     matchesApi
       .listLatest(100, false)
       .then((res) => {
@@ -95,6 +91,13 @@ export function DiscoverJobsPage({
       })
       .catch(() => {});
   }, []);
+
+  // Hydrate saved status strictly for currently visible jobs (bounded bulk lookup).
+  useEffect(() => {
+    if (jobs.length > 0) {
+      void syncStatusForJobIds(jobs.map((j) => j.id));
+    }
+  }, [jobs, syncStatusForJobIds]);
 
   const loadJobs = useCallback(async () => {
     const seq = ++reqSeq.current;
@@ -179,35 +182,11 @@ export function DiscoverJobsPage({
   };
 
   const handleToggleSave = async (jobId: string) => {
-    if (savingId) return;
-    const isSaved = savedIds.has(jobId);
-    setSavingId(jobId);
-    // Reversible optimistic update
-    setSavedIds((prev) => {
-      const copy = new Set(prev);
-      if (isSaved) copy.delete(jobId);
-      else copy.add(jobId);
-      return copy;
-    });
-    try {
-      if (isSaved) {
-        await savedJobsApi.remove(jobId);
-        onNotify('Job removed from saved jobs.');
-      } else {
-        await savedJobsApi.save(jobId);
-        onNotify('Job saved.', 'positive');
-      }
-    } catch (err) {
-      // Roll back optimistic change safely on failure.
-      setSavedIds((prev) => {
-        const copy = new Set(prev);
-        if (isSaved) copy.add(jobId);
-        else copy.delete(jobId);
-        return copy;
-      });
-      onNotify(err instanceof ApiError ? err.message : 'Unable to update saved job.', 'negative');
-    } finally {
-      setSavingId(null);
+    const res = await toggleSave(jobId);
+    if (res.ok) {
+      onNotify(res.saved ? 'Job saved.' : 'Job removed from saved jobs.', res.saved ? 'positive' : 'default');
+    } else if (res.error) {
+      onNotify(res.error, 'negative');
     }
   };
 
@@ -457,7 +436,7 @@ export function DiscoverJobsPage({
                       <Button
                         variant={isSaved ? 'accent' : 'secondary'}
                         size="sm"
-                        loading={savingId === job.id}
+                        loading={busyIds.has(job.id)}
                         onClick={() => handleToggleSave(job.id)}
                       >
                         {isSaved ? 'Saved' : 'Save'}

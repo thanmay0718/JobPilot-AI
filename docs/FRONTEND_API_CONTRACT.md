@@ -44,7 +44,7 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 - `/api/v1/profile/projects` (`GET`, `POST`, `PUT /{id}`, `DELETE /{id}`)
 - `/api/v1/profile/skills` (`GET`, `POST`, `DELETE /{id}`)
 - `/api/v1/profile/preferences` (`GET`, `PUT`)
-- `/api/v1/profile/resume` (`GET`, `POST` multipart upload, `GET /{id}/download`, `DELETE /{id}`, `POST /{id}/parse`, `GET /{id}/parsed`)
+- `/api/v1/profile/resume` (`GET`, `POST` multipart upload, `PUT /{id}/primary`, `GET /{id}/download`, `DELETE /{id}`, `POST /{id}/parse`, `GET /{id}/parsed`)
 
 ## 4. Job Discovery (`/api/v1/jobs`, Bearer)
 | Method | Path | Query Params | Purpose |
@@ -58,7 +58,7 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/v1/matches/jobs/{jobId}` | Compute/persist versioned match snapshot (optional `{ "resumeId": "..." }`) |
-| `GET` | `/api/v1/matches` | Paginated latest matches (`minScore`, `page`, `size`) |
+| `GET` | `/api/v1/matches` | Paginated latest matches (`q`, `location`, `workMode`, `employmentType`, `confidenceLevel`, `minScore`, `qualifiedOnly`, `savedOnly`, `postedAfter`, `sortBy` [`score_desc`/`posted_desc`/`matched_desc`/`company_asc`], `page`, `size`) |
 | `GET` | `/api/v1/matches/{matchId}` | Specific owned match snapshot & explanation |
 | `GET` | `/api/v1/matches/jobs/{jobId}` | Latest match snapshot for a job |
 | `GET` | `/api/v1/matches/jobs/{jobId}/history` | Match history for a job |
@@ -67,7 +67,8 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/v1/saved-jobs` | Idempotent bookmark (`{ "jobId": "...", "notes": "..." }`) |
-| `GET` | `/api/v1/saved-jobs` | Paginated bookmarks with `alreadyApplied` flag |
+| `GET` | `/api/v1/saved-jobs` | Paginated bookmarks with server-side `q`, `status` (`ACTIVE`/`EXPIRED`), `applied` (`true`/`false`), `sortBy` (`saved_desc`/`company_asc`/`title_asc`), `page`, `size` (≤ 100) and `alreadyApplied` flag |
+| `GET` | `/api/v1/saved-jobs/status` | Bounded bulk lookup (`jobIds` query param, max 100 UUIDs) returning saved job IDs owned by the authenticated candidate |
 | `DELETE` | `/api/v1/saved-jobs/{jobId}` | Remove bookmark (preserves canonical job & application history) |
 
 ## 7. Application Tracking (`/api/v1/applications`, Bearer)
@@ -77,6 +78,9 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | `GET` | `/api/v1/applications` | Search/filter/sort (`status`, `company`, `jobTitle`, `location`, `appliedFrom`, `appliedTo`, `minMatchScore`, `maxMatchScore`, `resumeId`, `employmentType`, `workMode`, `hasUpcomingInterviews`, `hasPendingFollowUp`, `page`, `size` ≤ 100, `sort` whitelist: `appliedAt`, `updatedAt`, `company`, `snapshotCompanyName`, `matchScore`, `snapshotMatchScore`, `jobTitle`, `snapshotJobTitle`) |
 | `GET` | `/api/v1/applications/statistics` | User-scoped funnel & conversion analytics (incl. `upcomingFollowUps`) |
 | `GET` | `/api/v1/applications/upcoming-interviews` | Upcoming scheduled/rescheduled rounds |
+| `GET` | `/api/v1/applications/interviews` | All owned interview and assessment rounds |
+| `GET` | `/api/v1/applications/recruiters` | All owned recruiter contacts |
+| `GET` | `/api/v1/applications/offers` | All owned employment/internship offers |
 | `GET` | `/api/v1/applications/{id}` | Single owned application with historical snapshot |
 | `PATCH` | `/api/v1/applications/{id}` | Update metadata/notes/follow-up (blocks `resumeId` change after submission) |
 | `POST` | `/api/v1/applications/{id}/approve` | Record explicit user approval |

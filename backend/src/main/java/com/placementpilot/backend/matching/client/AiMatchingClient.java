@@ -43,14 +43,19 @@ public class AiMatchingClient {
     }
 
     public AiMatchResult scoreMatch(AiMatchScoreRequest request) {
-        if (properties.getServiceKey() == null || properties.getServiceKey().isBlank()) {
-            return AiMatchResult.failure("AI_SERVICE_NOT_CONFIGURED", "AI service key is not configured.");
+        if (!properties.isBaseUrlValid()) {
+            return AiMatchResult.failure("AI_SERVICE_INVALID_URL",
+                    "AI matching service URL is not configured properly.", false);
+        }
+        if (!properties.isServiceKeyConfigured()) {
+            return AiMatchResult.failure("AI_SERVICE_NOT_CONFIGURED",
+                    "AI service key is not configured.", false);
         }
 
         try {
             AiMatchScorePayload payload = restClient.post()
                     .uri("/internal/v1/match/score")
-                    .header("X-Service-Key", properties.getServiceKey())
+                    .header("X-Service-Key", properties.getTrimmedServiceKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
@@ -62,6 +67,14 @@ public class AiMatchingClient {
             return AiMatchResult.success(payload);
         } catch (RestClientResponseException ex) {
             int code = ex.getStatusCode().value();
+            if (code == 401) {
+                return AiMatchResult.failure("AI_SERVICE_HTTP_401",
+                        "AI matching authentication is missing.", false);
+            }
+            if (code == 403) {
+                return AiMatchResult.failure("AI_SERVICE_HTTP_403",
+                        "AI matching authentication failed.", false);
+            }
             boolean retryable = code == 429 || code >= 500;
             return AiMatchResult.failure(
                     "AI_SERVICE_HTTP_" + code,
@@ -69,12 +82,31 @@ public class AiMatchingClient {
                     retryable
             );
         } catch (RestClientException ex) {
+            if (isTimeout(ex)) {
+                return AiMatchResult.failure(
+                        "AI_SERVICE_TIMEOUT",
+                        "AI matching service timed out.",
+                        true
+                );
+            }
             return AiMatchResult.failure(
                     "AI_SERVICE_UNAVAILABLE",
                     "AI matching service is currently unavailable.",
                     true
             );
         }
+    }
+
+    private static boolean isTimeout(Throwable ex) {
+        Throwable curr = ex;
+        while (curr != null) {
+            if (curr instanceof java.net.SocketTimeoutException
+                    || curr instanceof java.util.concurrent.TimeoutException) {
+                return true;
+            }
+            curr = curr.getCause();
+        }
+        return false;
     }
 
     public record AiMatchResult(

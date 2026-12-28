@@ -2,6 +2,7 @@ package com.placementpilot.backend.profile.service;
 
 import com.placementpilot.backend.common.exception.BusinessValidationException;
 import com.placementpilot.backend.common.exception.ResourceNotFoundException;
+import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.profile.dto.ResumeResponse;
 import com.placementpilot.backend.profile.entity.Resume;
 import com.placementpilot.backend.profile.entity.ResumeParseStatus;
@@ -38,14 +39,17 @@ public class ResumeService {
     private final ResumeStorageService resumeStorageService;
     private final ProfileCompletionService profileCompletionService;
     private final ResumeDocumentValidator documentValidator;
+    private final JobMatchRepository jobMatchRepository;
     private final long maxFileSizeBytes;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ResumeService(
             ResumeRepository resumeRepository,
             UserRepository userRepository,
             ResumeStorageService resumeStorageService,
             ProfileCompletionService profileCompletionService,
             ResumeDocumentValidator documentValidator,
+            JobMatchRepository jobMatchRepository,
             @Value("${app.resume.max-file-size-bytes:5242880}") long maxFileSizeBytes
     ) {
         this.resumeRepository = resumeRepository;
@@ -53,7 +57,19 @@ public class ResumeService {
         this.resumeStorageService = resumeStorageService;
         this.profileCompletionService = profileCompletionService;
         this.documentValidator = documentValidator;
+        this.jobMatchRepository = jobMatchRepository;
         this.maxFileSizeBytes = maxFileSizeBytes;
+    }
+
+    public ResumeService(
+            ResumeRepository resumeRepository,
+            UserRepository userRepository,
+            ResumeStorageService resumeStorageService,
+            ProfileCompletionService profileCompletionService,
+            ResumeDocumentValidator documentValidator,
+            long maxFileSizeBytes
+    ) {
+        this(resumeRepository, userRepository, resumeStorageService, profileCompletionService, documentValidator, null, maxFileSizeBytes);
     }
 
     public record ResumeDownload(ResumeResponse metadata, byte[] bytes) {
@@ -115,6 +131,29 @@ public class ResumeService {
             cleanupStoredFileOnRollback(stored.storageKey());
             throw ex;
         }
+    }
+
+    @Transactional
+    public ResumeResponse setPrimary(UUID userId, UUID resumeId) {
+        Resume target = resumeRepository.findByIdAndUserId(resumeId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Resume not found."));
+
+        if (!target.isPrimary()) {
+            UUID targetId = target.getId();
+            resumeRepository.findByUserIdAndPrimaryTrue(userId).ifPresent(existing -> {
+                if (!existing.getId().equals(targetId)) {
+                    existing.setPrimary(false);
+                    resumeRepository.save(existing);
+                }
+            });
+            target.setPrimary(true);
+            target = resumeRepository.saveAndFlush(target);
+            if (jobMatchRepository != null) {
+                jobMatchRepository.markLatestStaleByUserId(userId);
+            }
+            profileCompletionService.recalculate(userId);
+        }
+        return toResponse(target);
     }
 
     @Transactional(readOnly = true)

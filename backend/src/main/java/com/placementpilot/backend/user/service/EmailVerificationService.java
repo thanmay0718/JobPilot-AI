@@ -106,8 +106,7 @@ public class EmailVerificationService {
             );
         }
 
-        boolean gmailEnabled = gmailProperties.isEnabled();
-        boolean verifEnabled = gmailEnabled || gmailProperties.isVerificationEmailEnabled();
+        boolean verifEnabled = gmailProperties.isVerificationEmailEnabled();
         boolean dryRun = gmailProperties.isDryRun();
         boolean liveDelivery = verifEnabled && !dryRun;
 
@@ -118,7 +117,7 @@ public class EmailVerificationService {
                     masked,
                     false,
                     null,
-                    "Verification email delivery is currently disabled (GMAIL_ENABLED=false and GMAIL_VERIFICATION_ENABLED=false). No verification email was sent to " + masked + "."
+                    "Verification email delivery is currently disabled (GMAIL_VERIFICATION_ENABLED=false). No verification email was sent to " + masked + "."
             );
         }
 

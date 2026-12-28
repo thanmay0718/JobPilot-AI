@@ -465,6 +465,40 @@ public class ApplicationTrackingService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<InterviewRoundResponse> listAllInterviews(UUID userId) {
+        return interviewRoundRepository
+                .findByApplicationUserIdOrderByScheduledAtAsc(userId)
+                .stream()
+                .map(this::toInterviewResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecruiterResponse> listAllRecruiters(UUID userId) {
+        return recruiterRepository
+                .findByApplicationUserIdOrderByUpdatedAtDesc(userId)
+                .stream()
+                .map(rec -> new RecruiterResponse(rec.getId(), rec.getApplication().getId(), rec.getName(),
+                        rec.getDesignation(), rec.getCompany(), rec.getEmail(), rec.getPhoneNumber(),
+                        rec.getProfileUrl(), rec.getLastContactedAt(), rec.getFollowUpDate(), rec.getNotes()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<OfferResponse> listAllOffers(UUID userId) {
+        return offerRepository
+                .findByApplicationUserIdOrderByReceivedDateDescUpdatedAtDesc(userId)
+                .stream()
+                .map(offer -> new OfferResponse(offer.getId(), offer.getApplication().getId(),
+                        offer.getReceivedDate(), offer.getOfferedDesignation(), offer.getEmploymentType(),
+                        offer.getWorkLocation(), offer.getWorkMode(), offer.getJoiningDate(),
+                        offer.getResponseDeadline(), offer.getAnnualCompensation(), offer.getFixedCompensation(),
+                        offer.getVariableComp(), offer.getInternshipStipend(), offer.getCurrency(),
+                        offer.getDecision(), offer.getDecisionDate(), offer.getNotes()))
+                .toList();
+    }
+
     @Transactional
     public RecruiterResponse upsertRecruiter(UUID userId, UUID appId, RecruiterRequest req) {
         Application app = requireOwned(userId, appId);

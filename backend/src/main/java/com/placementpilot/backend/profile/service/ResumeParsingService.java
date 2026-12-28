@@ -111,7 +111,29 @@ public class ResumeParsingService {
         AiParseResult aiResult = aiClient.parseResume(bytes, sanitizeForwardFilename(detectedFormat), resume.getContentType());
         if (!aiResult.succeeded()) {
             String fmt = aiResult.detectedFormat() != null ? aiResult.detectedFormat() : detectedFormat;
-            return recordFailure(resume, fmt, aiResult.errorCode(), truncate(aiResult.errorSummary(), 500), now);
+            String userMessage = toUserFriendlyErrorMessage(aiResult.errorCode(), aiResult.errorSummary());
+            if (isTransientOrInfraError(aiResult.errorCode())) {
+                ResumeParseResult existing = parseResultRepository.findByResumeId(resumeId).orElse(null);
+                if (existing != null
+                        && existing.getParseStatus() == ResumeParseStatus.PARSED
+                        && existing.getParsedPayloadJson() != null) {
+                    log.warn("Preserving existing PARSED resume after transient re-parse error resumeId={} errorCode={}",
+                            resumeId, aiResult.errorCode());
+                    return new ResumeParseResponse(
+                            resume.getId(),
+                            existing.getParseStatus(),
+                            existing.getParsedAt(),
+                            existing.getParserVersion(),
+                            existing.getDetectedFormat(),
+                            existing.getOverallConfidence(),
+                            readWarnings(existing.getWarningsJson()),
+                            aiResult.errorCode(),
+                            userMessage,
+                            readJson(existing.getParsedPayloadJson(), ParsedResumeDataDto.class)
+                    );
+                }
+            }
+            return recordFailure(resume, fmt, aiResult.errorCode(), truncate(userMessage, 500), now);
         }
 
         AiParseSuccessPayload payload = aiResult.payload();
@@ -260,6 +282,57 @@ public class ResumeParsingService {
                 entity.getErrorSummary(),
                 parsedData
         );
+    }
+
+    private static boolean isTransientOrInfraError(String errorCode) {
+        if (errorCode == null) {
+            return false;
+        }
+        return switch (errorCode) {
+            case "AI_SERVICE_NOT_CONFIGURED",
+                 "AI_SERVICE_INVALID_URL",
+                 "AI_SERVICE_UNAVAILABLE",
+                 "AI_SERVICE_TIMEOUT",
+                 "AI_SERVICE_EMPTY_RESPONSE",
+                 "AI_SERVICE_AUTH_MISSING",
+                 "AI_SERVICE_HTTP_403",
+                 "AI_SERVICE_HTTP_500",
+                 "AI_SERVICE_HTTP_502",
+                 "AI_SERVICE_HTTP_503",
+                 "AI_SERVICE_HTTP_504",
+                 "SERVICE_KEY_NOT_CONFIGURED",
+                 "MISSING_SERVICE_KEY",
+                 "INVALID_SERVICE_KEY" -> true;
+            default -> false;
+        };
+    }
+
+    private static String toUserFriendlyErrorMessage(String errorCode, String fallback) {
+        if (errorCode == null) {
+            return nonBlankOrDefault(fallback, "Resume processing could not be completed. Please try again.");
+        }
+        return switch (errorCode) {
+            case "AI_SERVICE_NOT_CONFIGURED",
+                 "AI_SERVICE_INVALID_URL",
+                 "AI_SERVICE_UNAVAILABLE",
+                 "AI_SERVICE_TIMEOUT",
+                 "AI_SERVICE_EMPTY_RESPONSE",
+                 "AI_SERVICE_AUTH_MISSING",
+                 "AI_SERVICE_HTTP_403",
+                 "SERVICE_KEY_NOT_CONFIGURED",
+                 "MISSING_SERVICE_KEY",
+                 "INVALID_SERVICE_KEY" ->
+                    "Resume processing is temporarily unavailable. Please try again shortly.";
+            case "NO_EXTRACTABLE_TEXT", "EMPTY_DOCUMENT" ->
+                    "We couldn't extract readable text from this resume. Please upload a text-based PDF or supported DOCX.";
+            case "UNSUPPORTED_FORMAT_FOR_PARSING", "UNSUPPORTED_FORMAT" ->
+                    "This file format is not supported for automatic parsing. Please upload a text-based PDF or DOCX.";
+            case "CORRUPTED_DOCUMENT", "PDF_PARSE_ERROR", "DOCX_PARSE_ERROR" ->
+                    "This resume file appears corrupted or unreadable. Please upload a valid PDF or DOCX.";
+            case "FILE_TOO_LARGE" ->
+                    "This resume exceeds the maximum allowed size for parsing. Please upload a smaller file.";
+            default -> nonBlankOrDefault(fallback, "Resume processing could not be completed. Please try again.");
+        };
     }
 
     private static String nonBlankOrDefault(String value, String fallback) {

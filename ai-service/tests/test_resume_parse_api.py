@@ -47,11 +47,25 @@ def build_synthetic_pdf(lines: list[str]) -> bytes:
     return bytes(out)
 
 
-def test_health_endpoint():
+def test_health_endpoint(monkeypatch):
     client = TestClient(app)
+    monkeypatch.delenv("AI_SERVICE_API_KEY", raising=False)
     res = client.get("/health")
     assert res.status_code == 200
-    assert res.json() == {"status": "ok"}
+    assert res.json() == {"status": "ok", "serviceKeyConfigured": False}
+
+    monkeypatch.setenv("AI_SERVICE_API_KEY", "test-secret-key")
+    res_auth_cfg = client.get("/health")
+    assert res_auth_cfg.status_code == 200
+    assert res_auth_cfg.json() == {"status": "ok", "serviceKeyConfigured": True}
+
+    auth_fail = client.get("/internal/v1/health/auth", headers={"X-Service-Key": "wrong"})
+    assert auth_fail.status_code == 403
+    auth_missing = client.get("/internal/v1/health/auth")
+    assert auth_missing.status_code == 401
+    auth_ok = client.get("/internal/v1/health/auth", headers={"X-Service-Key": "test-secret-key"})
+    assert auth_ok.status_code == 200
+    assert auth_ok.json() == {"status": "ok", "authenticated": True}
 
 
 def test_service_key_authentication(monkeypatch):

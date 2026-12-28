@@ -271,19 +271,46 @@ export interface DashboardSummaryResponse {
   onboardingStatus: OnboardingStatusResponse;
 }
 
+export interface MatchFactorItem {
+  factor: string;
+  weight: number | null;
+  status: string;
+  score: number | null;
+  note: string | null;
+}
+
 export interface JobMatchItem {
   id: string;
   jobId: string;
   jobTitle?: string;
   companyName?: string;
   jobStatus?: string;
-  applicationUrl?: string;
+  applicationUrl?: string | null;
   location?: string | null;
   workMode?: string | null;
-  workModeFit?: string | null;
   employmentType?: string | null;
+  experienceMinYears?: number | null;
+  experienceMaxYears?: number | null;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryCurrency?: string | null;
+  postedAt?: string | null;
+  firstSeenAt?: string | null;
+  resumeId?: string | null;
+  resumeParseResultId?: string | null;
+  algorithmVersion?: string | null;
   matchScore: number;
+  skillMatchScore?: number | null;
+  roleRelevanceScore?: number | null;
+  dataCompletenessScore?: number | null;
   confidenceLevel: string;
+  locationCompatible?: boolean;
+  graduationEligible?: boolean;
+  experienceCompatible?: boolean;
+  experienceFit?: string | null;
+  locationFit?: string | null;
+  workModeFit?: string | null;
+  graduationFit?: string | null;
   qualificationStatus: string;
   qualificationReason?: string | null;
   stale: boolean;
@@ -294,6 +321,9 @@ export interface JobMatchItem {
     matchedPreferred?: string[];
     missingPreferred?: string[];
   };
+  factors?: MatchFactorItem[];
+  unknownData?: string[];
+  candidateSkillSources?: string[];
   explanation?: {
     summary?: string | null;
     matchedSkillsSummary?: string | null;
@@ -363,16 +393,127 @@ export interface SavedJobItem {
   savedAt: string;
 }
 
+export type ApplicationStatus =
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'SKIPPED'
+  | 'SUBMITTED'
+  | 'UNDER_REVIEW'
+  | 'SHORTLISTED'
+  | 'ASSESSMENT'
+  | 'INTERVIEW'
+  | 'OFFER'
+  | 'OFFER_ACCEPTED'
+  | 'OFFER_DECLINED'
+  | 'REJECTED'
+  | 'WITHDRAWN';
+
 export interface ApplicationItem {
   id: string;
   jobId: string;
-  status: string;
+  jobMatchId?: string | null;
+  resumeId?: string | null;
+  applicationUrl?: string | null;
+  applicationSource?: string | null;
+  status: ApplicationStatus;
+  userApprovedAt?: string | null;
   appliedAt: string | null;
+  followUpDate?: string | null;
+  referenceNumber?: string | null;
+  rejectionReason?: string | null;
+  withdrawalReason?: string | null;
+  notes?: string | null;
   snapshotJobTitle: string | null;
   snapshotCompanyName: string | null;
   snapshotLocation: string | null;
   snapshotMatchScore: number | null;
+  snapshotMatchedSkills?: string | null;
+  snapshotMissingSkills?: string | null;
+  snapshotResumeName?: string | null;
+  createdAt?: string;
   updatedAt: string;
+}
+
+export interface ApplicationEventItem {
+  id: string;
+  applicationId: string;
+  fromStatus: ApplicationStatus | null;
+  toStatus: ApplicationStatus;
+  actorType: string;
+  actorUserId: string | null;
+  comment: string | null;
+  occurredAt: string;
+}
+
+export interface RecruiterItem {
+  id: string;
+  applicationId: string;
+  name: string;
+  designation: string | null;
+  company: string | null;
+  email: string | null;
+  phoneNumber: string | null;
+  profileUrl: string | null;
+  lastContactedAt: string | null;
+  followUpDate: string | null;
+  notes: string | null;
+}
+
+export interface OfferItem {
+  id: string;
+  applicationId: string;
+  receivedDate: string | null;
+  offeredDesignation: string | null;
+  employmentType: string | null;
+  workLocation: string | null;
+  workMode: string | null;
+  joiningDate: string | null;
+  responseDeadline: string | null;
+  annualCompensation: number | null;
+  fixedCompensation?: number | null;
+  variableComp?: number | null;
+  internshipStipend?: number | null;
+  currency: string | null;
+  decision: string | null;
+  decisionDate: string | null;
+  notes: string | null;
+}
+
+export interface CreateApplicationRequest {
+  jobId: string;
+  resumeId?: string | null;
+  jobMatchId?: string | null;
+  applicationUrl?: string | null;
+  applicationSource?: string | null;
+  referenceNumber?: string | null;
+  followUpDate?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateApplicationRequest {
+  resumeId?: string | null;
+  referenceNumber?: string | null;
+  followUpDate?: string | null;
+  notes?: string | null;
+  rejectionReason?: string | null;
+  withdrawalReason?: string | null;
+}
+
+export interface MarkAppliedRequest {
+  resumeId?: string | null;
+  appliedAt?: string | null;
+  referenceNumber?: string | null;
+  comment?: string | null;
+}
+
+export interface StatusUpdateRequest {
+  status: ApplicationStatus;
+  comment?: string | null;
+  correction?: boolean;
+  reason?: string | null;
+  resumeId?: string | null;
+  appliedAt?: string | null;
+  referenceNumber?: string | null;
 }
 
 export interface InterviewRoundItem {
@@ -387,7 +528,73 @@ export interface InterviewRoundItem {
   mode: string;
   scheduledAt: string | null;
   timezone: string;
+  durationMinutes?: number | null;
   meetingUrl: string | null;
+  location?: string | null;
+  interviewerName?: string | null;
+  preparationNotes?: string | null;
+  feedback?: string | null;
+  result?: string | null;
+  completedAt?: string | null;
+}
+
+export interface CreateInterviewRoundRequest {
+  roundNumber: number;
+  roundType: string;
+  title: string;
+  mode?: string;
+  scheduledAt?: string | null;
+  timezone?: string;
+  durationMinutes?: number | null;
+  meetingUrl?: string | null;
+  location?: string | null;
+  interviewerName?: string | null;
+  preparationNotes?: string | null;
+}
+
+export interface UpdateInterviewRoundRequest {
+  status?: string;
+  mode?: string;
+  scheduledAt?: string | null;
+  timezone?: string;
+  durationMinutes?: number | null;
+  meetingUrl?: string | null;
+  location?: string | null;
+  interviewerName?: string | null;
+  preparationNotes?: string | null;
+  feedback?: string | null;
+  result?: string | null;
+  completedAt?: string | null;
+}
+
+export interface RecruiterRequest {
+  name: string;
+  designation?: string | null;
+  company?: string | null;
+  email?: string | null;
+  phoneNumber?: string | null;
+  profileUrl?: string | null;
+  lastContactedAt?: string | null;
+  followUpDate?: string | null;
+  notes?: string | null;
+}
+
+export interface OfferRequest {
+  receivedDate?: string | null;
+  offeredDesignation?: string | null;
+  employmentType?: string | null;
+  workLocation?: string | null;
+  workMode?: string | null;
+  joiningDate?: string | null;
+  responseDeadline?: string | null;
+  annualCompensation?: number | null;
+  fixedCompensation?: number | null;
+  variableComp?: number | null;
+  internshipStipend?: number | null;
+  currency?: string | null;
+  decision?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null;
+  decisionDate?: string | null;
+  notes?: string | null;
 }
 
 export interface NotificationItem {

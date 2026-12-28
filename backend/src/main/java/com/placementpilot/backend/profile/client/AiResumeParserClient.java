@@ -53,8 +53,13 @@ public class AiResumeParserClient {
     }
 
     public AiParseResult parseResume(byte[] fileBytes, String safeFilename, String contentType) {
-        if (properties.getServiceKey() == null || properties.getServiceKey().isBlank()) {
-            return AiParseResult.failure("AI_SERVICE_NOT_CONFIGURED", "AI service key is not configured.", null);
+        if (!properties.isBaseUrlValid()) {
+            return AiParseResult.failure("AI_SERVICE_INVALID_URL",
+                    "Resume processing service URL is not configured properly.", null);
+        }
+        if (!properties.isServiceKeyConfigured()) {
+            return AiParseResult.failure("AI_SERVICE_NOT_CONFIGURED",
+                    "Resume processing is temporarily unavailable. Please try again shortly.", null);
         }
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
@@ -72,27 +77,57 @@ public class AiResumeParserClient {
         try {
             AiParseSuccessPayload payload = restClient.post()
                     .uri("/internal/v1/resume/parse")
-                    .header("X-Service-Key", properties.getServiceKey())
+                    .header("X-Service-Key", properties.getTrimmedServiceKey())
                     .contentType(MediaType.MULTIPART_FORM_DATA)
                     .body(body)
                     .retrieve()
                     .body(AiParseSuccessPayload.class);
 
             if (payload == null) {
-                return AiParseResult.failure("AI_SERVICE_EMPTY_RESPONSE", "AI service returned an empty response.", null);
+                return AiParseResult.failure("AI_SERVICE_EMPTY_RESPONSE",
+                        "Resume processing returned an empty response. Please try again.", null);
             }
             return AiParseResult.success(payload);
         } catch (RestClientResponseException ex) {
+            int status = ex.getStatusCode().value();
             AiParseErrorPayload parsedError = tryReadError(ex.getResponseBodyAsString());
+            if (status == 401) {
+                return AiParseResult.failure("AI_SERVICE_AUTH_MISSING",
+                        "Resume processing authentication is missing. Please try again shortly.", null);
+            }
+            if (status == 403) {
+                return AiParseResult.failure("AI_SERVICE_HTTP_403",
+                        "Resume processing authentication failed. Please try again shortly.", null);
+            }
+            if (status == 503 && parsedError != null && "SERVICE_KEY_NOT_CONFIGURED".equals(parsedError.errorCode())) {
+                return AiParseResult.failure("AI_SERVICE_NOT_CONFIGURED",
+                        "Resume processing is temporarily unavailable. Please try again shortly.", null);
+            }
             if (parsedError != null && parsedError.errorCode() != null) {
                 return AiParseResult.failure(parsedError.errorCode(), parsedError.message(), parsedError.detectedFormat());
             }
-            return AiParseResult.failure("AI_SERVICE_HTTP_" + ex.getStatusCode().value(),
-                    "AI service rejected resume parsing request.", null);
+            return AiParseResult.failure("AI_SERVICE_HTTP_" + status,
+                    "Resume processing service rejected the request.", null);
         } catch (RestClientException ex) {
+            if (isTimeout(ex)) {
+                return AiParseResult.failure("AI_SERVICE_TIMEOUT",
+                        "Resume processing timed out. Please try again shortly.", null);
+            }
             return AiParseResult.failure("AI_SERVICE_UNAVAILABLE",
-                    "AI resume parsing service is currently unavailable.", null);
+                    "Resume processing is temporarily unavailable. Please try again shortly.", null);
         }
+    }
+
+    private static boolean isTimeout(Throwable ex) {
+        Throwable curr = ex;
+        while (curr != null) {
+            if (curr instanceof java.net.SocketTimeoutException
+                    || curr instanceof java.util.concurrent.TimeoutException) {
+                return true;
+            }
+            curr = curr.getCause();
+        }
+        return false;
     }
 
     private AiParseErrorPayload tryReadError(String body) {

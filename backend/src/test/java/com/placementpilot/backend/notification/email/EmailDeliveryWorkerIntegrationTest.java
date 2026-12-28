@@ -107,6 +107,9 @@ class EmailDeliveryWorkerIntegrationTest {
         reset(gmailApiClient);
         gmailProperties.setEnabled(false);
         gmailProperties.setDryRun(true);
+        gmailProperties.setVerificationEmailEnabled(false);
+        gmailProperties.setLoginEmailEnabled(false);
+        gmailProperties.setJobAlertEmailEnabled(true);
         gmailProperties.setClientId("test-client");
         gmailProperties.setClientSecret("test-secret");
         gmailProperties.setRefreshToken("test-refresh");
@@ -120,6 +123,9 @@ class EmailDeliveryWorkerIntegrationTest {
     void tearDown() {
         gmailProperties.setEnabled(false);
         gmailProperties.setDryRun(true);
+        gmailProperties.setVerificationEmailEnabled(false);
+        gmailProperties.setLoginEmailEnabled(false);
+        gmailProperties.setJobAlertEmailEnabled(false);
         gmailProperties.setRecipientAllowlist(List.of());
         gmailProperties.setBatchSize(10);
         gmailProperties.setMaxPerRun(10);
@@ -137,9 +143,11 @@ class EmailDeliveryWorkerIntegrationTest {
 
     @Test
     void dryRunPreparesWithoutCallingGmailOrMarkingSentOrConsumingAttempts() throws Exception {
+        User u = createUser("dryrun", true);
         gmailProperties.setEnabled(true);
         gmailProperties.setDryRun(true);
-        User u = createUser("dryrun", true);
+        gmailProperties.setJobAlertEmailEnabled(true);
+        gmailProperties.setRecipientAllowlist(List.of(u.getEmail()));
         savePref(u, true, false, true);
         NotificationDeliveryLog emailLog = createPendingDelivery(u, NotificationChannel.EMAIL, JobStatus.ACTIVE, false);
 

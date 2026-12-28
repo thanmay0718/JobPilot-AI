@@ -17,6 +17,8 @@ public interface ApplicationInterviewRoundRepository extends JpaRepository<Appli
 
     Optional<ApplicationInterviewRound> findByIdAndApplicationId(UUID id, UUID applicationId);
 
+    List<ApplicationInterviewRound> findByApplicationUserIdOrderByScheduledAtAsc(UUID userId);
+
     List<ApplicationInterviewRound> findByApplicationUserIdAndStatusInAndScheduledAtGreaterThanEqualOrderByScheduledAtAsc(
             UUID userId,
             Collection<InterviewRoundStatus> statuses,

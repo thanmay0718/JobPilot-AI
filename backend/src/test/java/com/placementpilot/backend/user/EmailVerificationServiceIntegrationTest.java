@@ -46,9 +46,11 @@ class EmailVerificationServiceIntegrationTest {
         assertThat(EmailVerificationService.maskEmail("tanmay@gmail.com")).isEqualTo("t*****@gmail.com");
 
         boolean prevEnabled = gmailProperties.isEnabled();
+        boolean prevVerifEnabled = gmailProperties.isVerificationEmailEnabled();
         boolean prevDryRun = gmailProperties.isDryRun();
         try {
             gmailProperties.setEnabled(false);
+            gmailProperties.setVerificationEmailEnabled(false);
             var disabled1 = verificationService.requestVerification(uid);
             assertThat(disabled1.status()).isEqualTo("DELIVERY_DISABLED");
             assertThat(disabled1.liveDeliveryEnabled()).isFalse();
@@ -56,7 +58,14 @@ class EmailVerificationServiceIntegrationTest {
             var disabled2 = verificationService.requestVerification(uid);
             assertThat(disabled2.status()).isEqualTo("DELIVERY_DISABLED");
 
+            // General Gmail switch ON must NOT override explicit verificationEmailEnabled=false
             gmailProperties.setEnabled(true);
+            gmailProperties.setVerificationEmailEnabled(false);
+            var stillDisabled = verificationService.requestVerification(uid);
+            assertThat(stillDisabled.status()).isEqualTo("DELIVERY_DISABLED");
+
+            gmailProperties.setEnabled(false);
+            gmailProperties.setVerificationEmailEnabled(true);
             gmailProperties.setDryRun(true);
             var dryRun = verificationService.requestVerification(uid);
             assertThat(dryRun.status()).isEqualTo("DRY_RUN_PREPARED");
@@ -69,6 +78,7 @@ class EmailVerificationServiceIntegrationTest {
                     .hasMessageContaining("wait");
         } finally {
             gmailProperties.setEnabled(prevEnabled);
+            gmailProperties.setVerificationEmailEnabled(prevVerifEnabled);
             gmailProperties.setDryRun(prevDryRun);
         }
 

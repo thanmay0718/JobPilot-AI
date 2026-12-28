@@ -135,6 +135,7 @@ class EndToEndAutomationPipelineIntegrationTest {
         notificationProperties.setMaxPerRun(500);
         notificationProperties.setLookbackHours(24);
         gmailProperties.setEnabled(true);
+        gmailProperties.setJobAlertEmailEnabled(true);
         gmailProperties.setDryRun(true);
         gmailProperties.setSenderAddress("alerts@jobpilot.local");
         gmailProperties.setBatchSize(100);
@@ -144,6 +145,7 @@ class EndToEndAutomationPipelineIntegrationTest {
     @AfterEach
     void tearDown() {
         gmailProperties.setEnabled(false);
+        gmailProperties.setJobAlertEmailEnabled(false);
         gmailProperties.setDryRun(true);
         gmailProperties.setClientId("");
         gmailProperties.setClientSecret("");
@@ -224,6 +226,7 @@ class EndToEndAutomationPipelineIntegrationTest {
         assertThat(emailLog.getDeliveryStatus()).isEqualTo(DeliveryStatus.PENDING);
 
         // Execute Gmail worker in DRY_RUN mode (zero real emails sent).
+        gmailProperties.setRecipientAllowlist(List.of(user.getEmail()));
         EmailDeliveryRunSummary drySum1 = emailDeliveryWorkerService.runCycle(t0);
         assertThat(drySum1.prepared()).isGreaterThanOrEqualTo(1);
         assertThat(drySum1.accepted()).isZero();

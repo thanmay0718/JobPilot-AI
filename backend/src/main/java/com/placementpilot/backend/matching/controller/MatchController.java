@@ -1,6 +1,8 @@
 package com.placementpilot.backend.matching.controller;
 
 import com.placementpilot.backend.common.response.PageResponseDto;
+import com.placementpilot.backend.job.entity.JobEmploymentType;
+import com.placementpilot.backend.job.entity.WorkMode;
 import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchResponse;
 import com.placementpilot.backend.matching.dto.MatchDtos.MatchJobRequest;
 import com.placementpilot.backend.matching.service.JobMatchingService;
@@ -8,9 +10,9 @@ import com.placementpilot.backend.user.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -53,14 +56,36 @@ public class MatchController {
     }
 
     @GetMapping
-    @Operation(summary = "List latest match results for the authenticated candidate")
+    @Operation(summary = "List latest match results for the authenticated candidate with server-side search, filters, and sorting")
     public ResponseEntity<PageResponseDto<JobMatchResponse>> listLatest(
             @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) WorkMode workMode,
+            @RequestParam(required = false) JobEmploymentType employmentType,
+            @RequestParam(required = false) String confidenceLevel,
             @RequestParam(required = false) BigDecimal minScore,
             @RequestParam(required = false, defaultValue = "false") boolean qualifiedOnly,
+            @RequestParam(required = false, defaultValue = "false") boolean savedOnly,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant postedAfter,
+            @RequestParam(required = false) String sortBy,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(PageResponseDto.from(jobMatchingService.listLatestMatches(principal.getId(), minScore, qualifiedOnly, pageable)));
+        return ResponseEntity.ok(PageResponseDto.from(
+                jobMatchingService.listLatestMatches(
+                        principal.getId(),
+                        q,
+                        location,
+                        workMode,
+                        employmentType,
+                        confidenceLevel,
+                        minScore,
+                        qualifiedOnly,
+                        savedOnly,
+                        postedAfter,
+                        sortBy,
+                        pageable
+                )));
     }
 
     @GetMapping("/{matchId}")

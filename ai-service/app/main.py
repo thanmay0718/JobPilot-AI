@@ -17,8 +17,23 @@ app = FastAPI(title="PlacementPilot AI Service", version="1.0.0")
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health(settings: Settings = Depends(get_settings)) -> dict[str, object]:
+    return {
+        "status": "ok",
+        "serviceKeyConfigured": settings.service_key_configured,
+    }
+
+
+@app.get(
+    "/internal/v1/health/auth",
+    dependencies=[Depends(verify_service_key)],
+)
+def health_auth() -> dict[str, object]:
+    """Safe authenticated check used by backend/launcher to verify shared X-Service-Key."""
+    return {
+        "status": "ok",
+        "authenticated": True,
+    }
 
 
 @app.post(

@@ -8,7 +8,8 @@ import type {
   InterviewRoundItem,
   JobMatchItem,
 } from '../../api/models';
-import { applicationsApi, authApi, dashboardApi, matchesApi, profileApi, resumeApi, savedJobsApi } from '../../api/services';
+import { applicationsApi, authApi, dashboardApi, matchesApi, profileApi, resumeApi } from '../../api/services';
+import { useSavedJobs } from '../../state/SavedJobsContext';
 import { useAuth } from '../../auth/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { ArrowUpRightIcon } from '../../components/ui/Icons';
@@ -167,13 +168,17 @@ export function DashboardPage({
     loadProfile();
   }, [loadSummary, loadMatches, loadApps, loadInterviews, loadProfile]);
 
+  const { toggleSave } = useSavedJobs();
+
   const handleSaveJob = async (jobId: string) => {
     setSavingJobId(jobId);
     try {
-      await savedJobsApi.save(jobId);
-      onNotify('Job saved to your bookmarks.', 'positive');
-    } catch (err) {
-      onNotify(err instanceof ApiError ? err.message : 'Could not save job.', 'negative');
+      const res = await toggleSave(jobId);
+      if (res.ok) {
+        onNotify(res.saved ? 'Job saved to your bookmarks.' : 'Job removed from bookmarks.', res.saved ? 'positive' : 'default');
+      } else if (res.error) {
+        onNotify(res.error, 'negative');
+      }
     } finally {
       setSavingJobId(null);
     }

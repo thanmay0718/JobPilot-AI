@@ -100,6 +100,9 @@ public class EmailDeliveryWorkerService {
         if (!properties.isEnabled()) {
             return EmailDeliveryRunSummary.disabled();
         }
+        if (!properties.isLoginEmailEnabled() && !properties.isJobAlertEmailEnabled()) {
+            return EmailDeliveryRunSummary.disabled();
+        }
         if (!properties.isDryRun()) {
             properties.validateForLiveMode();
         }
@@ -111,26 +114,44 @@ public class EmailDeliveryWorkerService {
 
         int batchSize = Math.max(1, properties.getBatchSize());
         int maxPerRun = Math.max(1, properties.getMaxPerRun());
+        boolean partialTypesEnabled = properties.isLoginEmailEnabled() != properties.isJobAlertEmailEnabled();
+        int fetchLimit = partialTypesEnabled ? Math.min(Math.max(batchSize * 4, 100), 500) : Math.min(batchSize, maxPerRun);
 
-        List<NotificationDeliveryLog> candidates = tx.execute(status ->
-                deliveryLogRepository.findClaimableDeliveries(
-                        NotificationChannel.EMAIL, now, PageRequest.of(0, Math.min(batchSize, maxPerRun))));
+        List<UUID> candidateIds = tx.execute(status -> {
+            List<NotificationDeliveryLog> loaded = deliveryLogRepository.findClaimableDeliveries(
+                    NotificationChannel.EMAIL, now, PageRequest.of(0, fetchLimit));
+            if (loaded == null || loaded.isEmpty()) {
+                return List.of();
+            }
+            List<UUID> ids = new java.util.ArrayList<>(Math.min(loaded.size(), maxPerRun));
+            for (NotificationDeliveryLog candidate : loaded) {
+                if (ids.size() >= maxPerRun) {
+                    break;
+                }
+                if (partialTypesEnabled && !isDeliveryTypeEnabled(candidate)) {
+                    // Skip disabled delivery type inside TX so it never starves enabled types.
+                    continue;
+                }
+                ids.add(candidate.getId());
+            }
+            return ids;
+        });
 
-        if (candidates == null || candidates.isEmpty()) {
+        if (candidateIds == null || candidateIds.isEmpty()) {
             return c.toSummary((System.nanoTime() - startNanos) / 1_000_000L);
         }
 
-        for (NotificationDeliveryLog candidate : candidates) {
+        for (UUID candidateId : candidateIds) {
             c.inspected++;
             try {
                 if (properties.isDryRun()) {
-                    processDryRun(candidate.getId(), now, c);
+                    processDryRun(candidateId, now, c);
                 } else {
-                    processLive(candidate.getId(), now, c);
+                    processLive(candidateId, now, c);
                 }
             } catch (Exception ex) {
                 c.retryableFailures++;
-                log.warn("Unexpected error processing email deliveryId={}", candidate.getId());
+                log.warn("Unexpected error processing email deliveryId={}", candidateId);
             }
         }
 
@@ -239,11 +260,13 @@ public class EmailDeliveryWorkerService {
             return PreparationResult.cancel("RECIPIENT_NOT_ALLOWLISTED");
         }
 
-        // Security login notifications are independent of job/match/threshold/quiet-hours rules.
-        boolean isLoginEmail = notification.getNotificationType() == NotificationType.SYSTEM_ALERT
-                && notification.getIdempotencyKey() != null
-                && notification.getIdempotencyKey().startsWith(LoginSecurityNotificationService.IDEMPOTENCY_PREFIX);
+        // Security login notifications are independent of job/match/threshold/quiet-hours rules,
+        // but must honor GMAIL_LOGIN_EMAIL_ENABLED even for previously queued rows.
+        boolean isLoginEmail = isLoginSecurityNotification(notification);
         if (isLoginEmail) {
+            if (!properties.isLoginEmailEnabled()) {
+                return PreparationResult.deferIndefinite();
+            }
             LoginEmailPayload loginPayload = parseLoginPayload(notification.getPayloadJson());
             if (loginPayload == null) {
                 return PreparationResult.cancel("INVALID_PAYLOAD");
@@ -256,10 +279,8 @@ public class EmailDeliveryWorkerService {
             return PreparationResult.ready(rendered);
         }
 
-        // If login/verification flags are enabled independently without jobAlertEmailEnabled,
-        // never dispatch pending job alert emails accidentally.
-        if ((properties.isLoginEmailEnabled() || properties.isVerificationEmailEnabled())
-                && !properties.isJobAlertEmailEnabled()) {
+        // Job alert emails must explicitly honor GMAIL_JOB_ALERTS_ENABLED.
+        if (!properties.isJobAlertEmailEnabled()) {
             return PreparationResult.deferIndefinite();
         }
 
@@ -364,10 +385,27 @@ public class EmailDeliveryWorkerService {
         });
     }
 
+    private boolean isDeliveryTypeEnabled(NotificationDeliveryLog entry) {
+        if (entry == null || entry.getNotification() == null) {
+            return false;
+        }
+        if (isLoginSecurityNotification(entry.getNotification())) {
+            return properties.isLoginEmailEnabled();
+        }
+        return properties.isJobAlertEmailEnabled();
+    }
+
+    private static boolean isLoginSecurityNotification(Notification notification) {
+        return notification != null
+                && notification.getNotificationType() == NotificationType.SYSTEM_ALERT
+                && notification.getIdempotencyKey() != null
+                && notification.getIdempotencyKey().startsWith(LoginSecurityNotificationService.IDEMPOTENCY_PREFIX);
+    }
+
     private boolean isRecipientAllowed(String email) {
         List<String> allowlist = properties.getRecipientAllowlist();
         if (allowlist == null || allowlist.isEmpty()) {
-            return true;
+            return false; // Fail closed: live sends require an explicit recipient allowlist.
         }
         String normalized = email.trim().toLowerCase(Locale.ROOT);
         return allowlist.stream()

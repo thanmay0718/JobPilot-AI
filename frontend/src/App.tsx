@@ -7,8 +7,14 @@ import { LoginScreen } from './features/auth/LoginScreen';
 import { RegisterScreen } from './features/auth/RegisterScreen';
 import { VerifyEmailScreen } from './features/auth/VerifyEmailScreen';
 import { WelcomeScreen } from './features/auth/WelcomeScreen';
+import { ApplicationsPage } from './features/applications/ApplicationsPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { DiscoverJobsPage } from './features/discover/DiscoverJobsPage';
+import { InterviewsPage } from './features/interviews/InterviewsPage';
+import { RecommendedJobsPage } from './features/recommended/RecommendedJobsPage';
+import { ResumesPage } from './features/resumes/ResumesPage';
+import { SavedJobsPage } from './features/saved/SavedJobsPage';
+import { SavedJobsProvider } from './state/SavedJobsContext';
 import { EducationStep } from './features/onboarding/EducationStep';
 import { PersonalStep } from './features/onboarding/PersonalStep';
 import { PreferencesStep } from './features/onboarding/PreferencesStep';
@@ -198,62 +204,89 @@ export function App() {
   const activeNav = NAV_ITEMS.find((i) => i.id === navRoute) ?? NAV_ITEMS[0]!;
 
   return (
-    <AppShell
-      activeRoute={navRoute}
-      userName={user?.fullName ?? 'Candidate'}
-      userInitials={getInitials(user?.fullName)}
-      userSubtitle={user?.email ?? ''}
-      onSelectRoute={setNavRoute}
-      onOpenCommand={() => setCommandOpen(true)}
-      onSignOut={handleLogout}
-      onNotify={(msg) => pushToast(msg)}
-    >
-      {navRoute === 'overview' ? (
-        <DashboardPage
-          onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
-          onNotify={pushToast}
-        />
-      ) : navRoute === 'discover' ? (
-        <DiscoverJobsPage onNotify={pushToast} />
-      ) : (
-        <div className="jp-reveal">
-          <EmptyState
-            title={`${activeNav.label} is coming soon`}
-            description="Your account and profile are saved securely. This workspace view will be enabled in the next release."
-            actionLabel="Return to Overview"
-            onAction={() => setNavRoute('overview')}
-          />
-        </div>
-      )}
-
-      <Modal
-        open={commandOpen}
-        onClose={() => setCommandOpen(false)}
-        title="Command Palette"
-        description="Jump quickly across your workspace (Ctrl+K)."
-        footer={<Button variant="secondary" onClick={() => setCommandOpen(false)}>Close</Button>}
+    <SavedJobsProvider>
+      <AppShell
+        activeRoute={navRoute}
+        userName={user?.fullName ?? 'Candidate'}
+        userInitials={getInitials(user?.fullName)}
+        userSubtitle={user?.email ?? ''}
+        onSelectRoute={setNavRoute}
+        onOpenCommand={() => setCommandOpen(true)}
+        onSignOut={handleLogout}
+        onNotify={(msg) => pushToast(msg)}
       >
-        <div className="jp-stack" style={{ gap: 6 }}>
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="jp-dropdown__item"
-              onClick={() => {
-                setNavRoute(item.id);
-                setCommandOpen(false);
-              }}
-            >
-              <span>{item.label}</span>
-              <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-muted)' }}>
-                {item.implemented ? 'Available' : 'Planned'}
-              </span>
-            </button>
-          ))}
-        </div>
-      </Modal>
+        {navRoute === 'overview' ? (
+          <DashboardPage
+            onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
+            onNotify={pushToast}
+          />
+        ) : navRoute === 'discover' ? (
+          <DiscoverJobsPage onNotify={pushToast} />
+        ) : navRoute === 'recommended' ? (
+          <RecommendedJobsPage
+            onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
+            onNavigateDiscover={() => setNavRoute('discover')}
+            onNotify={pushToast}
+          />
+        ) : navRoute === 'saved' ? (
+          <SavedJobsPage
+            onNavigateDiscover={() => setNavRoute('discover')}
+            onNavigateApplications={() => setNavRoute('applications')}
+            onNotify={pushToast}
+          />
+        ) : navRoute === 'applications' ? (
+          <ApplicationsPage
+            onNavigateSaved={() => setNavRoute('saved')}
+            onNavigateDiscover={() => setNavRoute('discover')}
+            onNotify={pushToast}
+          />
+        ) : navRoute === 'interviews' ? (
+          <InterviewsPage
+            onNavigateApplications={() => setNavRoute('applications')}
+            onNotify={pushToast}
+          />
+        ) : navRoute === 'resumes' ? (
+          <ResumesPage onNotify={pushToast} />
+        ) : (
+          <div className="jp-reveal">
+            <EmptyState
+              title={`${activeNav.label} is coming soon`}
+              description="Your account and profile are saved securely. This workspace view will be enabled in the next release."
+              actionLabel="Return to Overview"
+              onAction={() => setNavRoute('overview')}
+            />
+          </div>
+        )}
 
-      <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
-    </AppShell>
+        <Modal
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          title="Command Palette"
+          description="Jump quickly across your workspace (Ctrl+K)."
+          footer={<Button variant="secondary" onClick={() => setCommandOpen(false)}>Close</Button>}
+        >
+          <div className="jp-stack" style={{ gap: 6 }}>
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="jp-dropdown__item"
+                onClick={() => {
+                  setNavRoute(item.id);
+                  setCommandOpen(false);
+                }}
+              >
+                <span>{item.label}</span>
+                <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-muted)' }}>
+                  {item.implemented ? 'Available' : 'Planned'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+
+        <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
+      </AppShell>
+    </SavedJobsProvider>
   );
 }

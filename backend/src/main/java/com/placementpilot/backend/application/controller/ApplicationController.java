@@ -112,6 +112,30 @@ public class ApplicationController {
         return ResponseEntity.ok(trackingService.listUpcomingInterviews(principal.getId()));
     }
 
+    @GetMapping("/interviews")
+    @Operation(summary = "List all interview and assessment rounds owned by the authenticated candidate")
+    public ResponseEntity<List<InterviewRoundResponse>> allInterviews(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(trackingService.listAllInterviews(principal.getId()));
+    }
+
+    @GetMapping("/recruiters")
+    @Operation(summary = "List all recruiter contacts owned by the authenticated candidate")
+    public ResponseEntity<List<RecruiterResponse>> allRecruiters(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(trackingService.listAllRecruiters(principal.getId()));
+    }
+
+    @GetMapping("/offers")
+    @Operation(summary = "List all recorded offers owned by the authenticated candidate")
+    public ResponseEntity<List<OfferResponse>> allOffers(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(trackingService.listAllOffers(principal.getId()));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApplicationResponse> getById(
             @AuthenticationPrincipal CustomUserDetails principal,

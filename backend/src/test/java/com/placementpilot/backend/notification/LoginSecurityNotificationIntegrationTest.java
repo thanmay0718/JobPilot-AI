@@ -84,11 +84,13 @@ class LoginSecurityNotificationIntegrationTest {
 
         boolean prevLoginEnabled = loginEmailProperties.isEnabled();
         boolean prevGmailEnabled = gmailProperties.isEnabled();
+        boolean prevLoginGmail = gmailProperties.isLoginEmailEnabled();
         boolean prevDryRun = gmailProperties.isDryRun();
         List<String> prevAllowlist = gmailProperties.getRecipientAllowlist();
         try {
             loginEmailProperties.setEnabled(true);
             gmailProperties.setEnabled(true);
+            gmailProperties.setLoginEmailEnabled(true);
             gmailProperties.setDryRun(true);
             gmailProperties.setRecipientAllowlist(List.of(verified.getEmail()));
 
@@ -134,6 +136,7 @@ class LoginSecurityNotificationIntegrationTest {
         } finally {
             loginEmailProperties.setEnabled(prevLoginEnabled);
             gmailProperties.setEnabled(prevGmailEnabled);
+            gmailProperties.setLoginEmailEnabled(prevLoginGmail);
             gmailProperties.setDryRun(prevDryRun);
             gmailProperties.setRecipientAllowlist(prevAllowlist);
         }

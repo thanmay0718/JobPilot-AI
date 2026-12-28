@@ -1,7 +1,12 @@
 import { apiRequest, type PageResponse } from './client';
 import type {
+  ApplicationEventItem,
   ApplicationItem,
+  ApplicationStatisticsResponse,
+  ApplicationStatus,
   AuthResponse,
+  CreateApplicationRequest,
+  CreateInterviewRoundRequest,
   DashboardSummaryResponse,
   EducationRequest,
   EducationResponse,
@@ -13,15 +18,23 @@ import type {
   JobPreferencesRequest,
   JobPreferencesResponse,
   LoginRequest,
+  MarkAppliedRequest,
   NotificationItem,
+  OfferItem,
+  OfferRequest,
   OnboardingStatusResponse,
   ProfileUpdateRequest,
   PublicJobDetailItem,
   PublicJobSummaryItem,
+  RecruiterItem,
+  RecruiterRequest,
   RegisterRequest,
   ResumeParseResponse,
   ResumeResponse,
   SavedJobItem,
+  StatusUpdateRequest,
+  UpdateApplicationRequest,
+  UpdateInterviewRoundRequest,
   UserResponse,
   UserSkillRequest,
   UserSkillResponse,
@@ -91,6 +104,7 @@ export const resumeApi = {
       timeoutMs: 60000,
     }),
   getParsed: (id: string) => apiRequest<ResumeParseResponse>(`/api/v1/profile/resume/${id}/parsed`),
+  setPrimary: (id: string) => apiRequest<ResumeResponse>(`/api/v1/profile/resume/${id}/primary`, { method: 'PUT' }),
   remove: (id: string) => apiRequest<void>(`/api/v1/profile/resume/${id}`, { method: 'DELETE' }),
 };
 
@@ -98,21 +112,148 @@ export const dashboardApi = {
   summary: () => apiRequest<DashboardSummaryResponse>('/api/v1/dashboard/summary'),
 };
 
+export interface MatchSearchParams {
+  q?: string;
+  location?: string;
+  workMode?: string;
+  employmentType?: string;
+  confidenceLevel?: string;
+  minScore?: number | null;
+  qualifiedOnly?: boolean;
+  savedOnly?: boolean;
+  postedAfter?: string;
+  sortBy?: 'score_desc' | 'posted_desc' | 'matched_desc' | 'company_asc';
+  page?: number;
+  size?: number;
+}
+
 export const matchesApi = {
   listLatest: (size = 6, qualifiedOnly = false) =>
     apiRequest<PageResponse<JobMatchItem>>(
       `/api/v1/matches?size=${size}${qualifiedOnly ? '&qualifiedOnly=true' : ''}`
     ),
+  search: (params: MatchSearchParams) => {
+    const qs = new URLSearchParams();
+    if (params.q?.trim()) qs.set('q', params.q.trim());
+    if (params.location?.trim()) qs.set('location', params.location.trim());
+    if (params.workMode) qs.set('workMode', params.workMode);
+    if (params.employmentType) qs.set('employmentType', params.employmentType);
+    if (params.confidenceLevel) qs.set('confidenceLevel', params.confidenceLevel);
+    if (params.minScore != null) qs.set('minScore', String(params.minScore));
+    if (params.qualifiedOnly) qs.set('qualifiedOnly', 'true');
+    if (params.savedOnly) qs.set('savedOnly', 'true');
+    if (params.postedAfter) qs.set('postedAfter', params.postedAfter);
+    if (params.sortBy) qs.set('sortBy', params.sortBy);
+    qs.set('page', String(params.page ?? 0));
+    qs.set('size', String(params.size ?? 12));
+    return apiRequest<PageResponse<JobMatchItem>>(`/api/v1/matches?${qs.toString()}`);
+  },
+  rescoreJob: (jobId: string, resumeId?: string | null) =>
+    apiRequest<JobMatchItem>(`/api/v1/matches/jobs/${jobId}`, {
+      method: 'POST',
+      body: resumeId ? { resumeId } : {},
+    }),
 };
+
+export interface ApplicationSearchParams {
+  status?: ApplicationStatus | '';
+  company?: string;
+  jobTitle?: string;
+  location?: string;
+  appliedFrom?: string;
+  appliedTo?: string;
+  minMatchScore?: number | null;
+  maxMatchScore?: number | null;
+  resumeId?: string;
+  employmentType?: string;
+  workMode?: string;
+  hasUpcomingInterviews?: boolean;
+  hasPendingFollowUp?: boolean;
+  page?: number;
+  size?: number;
+  sort?: string;
+}
 
 export const applicationsApi = {
   listRecent: (size = 5) =>
     apiRequest<PageResponse<ApplicationItem>>(`/api/v1/applications?size=${size}&sort=updatedAt,desc`),
+  list: (params: ApplicationSearchParams = {}) => {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.company?.trim()) qs.set('company', params.company.trim());
+    if (params.jobTitle?.trim()) qs.set('jobTitle', params.jobTitle.trim());
+    if (params.location?.trim()) qs.set('location', params.location.trim());
+    if (params.appliedFrom) qs.set('appliedFrom', params.appliedFrom);
+    if (params.appliedTo) qs.set('appliedTo', params.appliedTo);
+    if (params.minMatchScore != null) qs.set('minMatchScore', String(params.minMatchScore));
+    if (params.maxMatchScore != null) qs.set('maxMatchScore', String(params.maxMatchScore));
+    if (params.resumeId) qs.set('resumeId', params.resumeId);
+    if (params.employmentType) qs.set('employmentType', params.employmentType);
+    if (params.workMode) qs.set('workMode', params.workMode);
+    if (params.hasUpcomingInterviews) qs.set('hasUpcomingInterviews', 'true');
+    if (params.hasPendingFollowUp) qs.set('hasPendingFollowUp', 'true');
+    qs.set('page', String(params.page ?? 0));
+    qs.set('size', String(params.size ?? 20));
+    if (params.sort) qs.set('sort', params.sort);
+    return apiRequest<PageResponse<ApplicationItem>>(`/api/v1/applications?${qs.toString()}`);
+  },
+  statistics: () => apiRequest<ApplicationStatisticsResponse>('/api/v1/applications/statistics'),
+  getById: (id: string) => apiRequest<ApplicationItem>(`/api/v1/applications/${id}`),
+  create: (body: CreateApplicationRequest) =>
+    apiRequest<ApplicationItem>('/api/v1/applications', { method: 'POST', body }),
+  update: (id: string, body: UpdateApplicationRequest) =>
+    apiRequest<ApplicationItem>(`/api/v1/applications/${id}`, { method: 'PATCH', body }),
+  markApplied: (id: string, body: MarkAppliedRequest = {}) =>
+    apiRequest<ApplicationItem>(`/api/v1/applications/${id}/mark-applied`, { method: 'POST', body }),
+  updateStatus: (id: string, body: StatusUpdateRequest) =>
+    apiRequest<ApplicationItem>(`/api/v1/applications/${id}/status`, { method: 'PATCH', body }),
+  history: (id: string) => apiRequest<ApplicationEventItem[]>(`/api/v1/applications/${id}/history`),
+  interviews: (id: string) => apiRequest<InterviewRoundItem[]>(`/api/v1/applications/${id}/interviews`),
+  allInterviews: () => apiRequest<InterviewRoundItem[]>('/api/v1/applications/interviews'),
+  createInterview: (appId: string, body: CreateInterviewRoundRequest) =>
+    apiRequest<InterviewRoundItem>(`/api/v1/applications/${appId}/interviews`, { method: 'POST', body }),
+  updateInterview: (appId: string, roundId: string, body: UpdateInterviewRoundRequest) =>
+    apiRequest<InterviewRoundItem>(`/api/v1/applications/${appId}/interviews/${roundId}`, { method: 'PATCH', body }),
+  recruiter: (id: string) => apiRequest<RecruiterItem>(`/api/v1/applications/${id}/recruiter`),
+  allRecruiters: () => apiRequest<RecruiterItem[]>('/api/v1/applications/recruiters'),
+  upsertRecruiter: (appId: string, body: RecruiterRequest) =>
+    apiRequest<RecruiterItem>(`/api/v1/applications/${appId}/recruiter`, { method: 'PUT', body }),
+  offer: (id: string) => apiRequest<OfferItem>(`/api/v1/applications/${id}/offer`),
+  allOffers: () => apiRequest<OfferItem[]>('/api/v1/applications/offers'),
+  upsertOffer: (appId: string, body: OfferRequest) =>
+    apiRequest<OfferItem>(`/api/v1/applications/${appId}/offer`, { method: 'PUT', body }),
   upcomingInterviews: () => apiRequest<InterviewRoundItem[]>('/api/v1/applications/upcoming-interviews'),
 };
 
+export interface SavedJobSearchParams {
+  q?: string;
+  status?: 'ACTIVE' | 'EXPIRED' | '';
+  applied?: boolean;
+  sortBy?: 'saved_desc' | 'company_asc' | 'title_asc';
+  page?: number;
+  size?: number;
+}
+
 export const savedJobsApi = {
-  list: (size = 100) => apiRequest<PageResponse<SavedJobItem>>(`/api/v1/saved-jobs?size=${size}`),
+  list: (size = 20, page = 0) =>
+    apiRequest<PageResponse<SavedJobItem>>(`/api/v1/saved-jobs?page=${page}&size=${Math.min(size, 100)}`),
+  search: (params: SavedJobSearchParams = {}) => {
+    const qs = new URLSearchParams();
+    if (params.q?.trim()) qs.set('q', params.q.trim());
+    if (params.status) qs.set('status', params.status);
+    if (params.applied !== undefined) qs.set('applied', String(params.applied));
+    if (params.sortBy) qs.set('sortBy', params.sortBy);
+    qs.set('page', String(params.page ?? 0));
+    qs.set('size', String(Math.min(Math.max(1, params.size ?? 12), 100)));
+    return apiRequest<PageResponse<SavedJobItem>>(`/api/v1/saved-jobs?${qs.toString()}`);
+  },
+  lookupStatus: (jobIds: string[]) => {
+    if (jobIds.length === 0) return Promise.resolve([] as string[]);
+    const unique = Array.from(new Set(jobIds)).slice(0, 100);
+    const qs = new URLSearchParams();
+    unique.forEach((id) => qs.append('jobIds', id));
+    return apiRequest<string[]>(`/api/v1/saved-jobs/status?${qs.toString()}`);
+  },
   save: (jobId: string) => apiRequest<SavedJobItem>('/api/v1/saved-jobs', { method: 'POST', body: { jobId } }),
   remove: (jobId: string) => apiRequest<void>(`/api/v1/saved-jobs/${jobId}`, { method: 'DELETE' }),
 };

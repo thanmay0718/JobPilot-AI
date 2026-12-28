@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -60,6 +61,15 @@ public class ResumeController {
     @Operation(summary = "List resume metadata for the authenticated candidate")
     public ResponseEntity<List<ResumeResponse>> list(@AuthenticationPrincipal CustomUserDetails principal) {
         return ResponseEntity.ok(resumeService.list(principal.getId()));
+    }
+
+    @PutMapping("/{id}/primary")
+    @Operation(summary = "Set an owned resume as the active primary resume and mark previous latest matches stale")
+    public ResponseEntity<ResumeResponse> setPrimary(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(resumeService.setPrimary(principal.getId(), id));
     }
 
     @GetMapping("/{id}/download")
