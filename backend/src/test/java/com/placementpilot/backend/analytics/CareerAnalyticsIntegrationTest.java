@@ -245,7 +245,7 @@ class CareerAnalyticsIntegrationTest {
         mockMvc.perform(get("/api/v1/analytics/interviews").param("range", "30d").with(user(p)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.filters.timezone").value("America/New_York"))
-                .andExpect(jsonPath("$.totalRounds").value(2))
+                .andExpect(jsonPath("$.totalRounds").value(1))
                 .andExpect(jsonPath("$.completedRounds").value(1))
                 .andExpect(jsonPath("$.upcomingInterviews").value(1))
                 .andExpect(jsonPath("$.assessmentsCompleted").value(1));

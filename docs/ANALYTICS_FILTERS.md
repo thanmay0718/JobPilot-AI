@@ -17,7 +17,18 @@
 ## Additional Filters
 - `company` (case-insensitive substring)
 - `role` (case-insensitive substring on job title)
-- `location` (case-insensitive substring on snapshot location)
+- `location` (alias-aware via `LocationNormalizer.aliasesLower(...)`, matching `Bengaluru`/`Bangalore`/`BLR`, `Gurugram`/`Gurgaon`, `Visakhapatnam`/`Vizag`, `Mumbai`/`Bombay`, `Chennai`/`Madras`, `Kolkata`/`Calcutta`, etc. against both `applications.snapshot_location` and `job_locations` in bounded batches)
 - `employmentType` (exact enum match)
 - `workMode` (exact enum match)
 - `resumeId` (exact UUID match on `applications.resume_id` / `job_matches.resume_id`)
+
+## Date Source Per Metric
+- Application submissions & resume performance: `applications.applied_at`
+- Application milestones: `application_events.to_status` scoped to submitted applications
+- Historical interview counts (`totalRounds`, `completedRounds`, `cancelledRounds`, `byRoundType`, `recentFeedback`): `application_interview_rounds.scheduled_at` (fallback `created_at`) strictly inside `[periodStart, periodEndExclusive)`
+- Current upcoming interviews, pending assessments, and past awaiting update: current active schedule state across matching applications (never inflated into historical period totals)
+- Current skill intelligence: `job_matches.generated_at` filtered to `latest = true AND stale = false AND job.status = ACTIVE`
+
+## Frontend Debouncing & Reset
+- Text filters (`company`, `role`, `location`, `companySearch`) are debounced by `300ms`.
+- Company pagination automatically resets to page `0` whenever any global filter changes.

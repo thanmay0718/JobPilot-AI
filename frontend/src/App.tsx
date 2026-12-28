@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useAuth, resolveOnboardingRoute } from './auth/AuthContext';
 import { Button } from './components/ui/Button';
 import { Modal, ToastRegion, type ToastMessage } from './components/ui/Overlays';
@@ -7,14 +7,29 @@ import { LoginScreen } from './features/auth/LoginScreen';
 import { RegisterScreen } from './features/auth/RegisterScreen';
 import { VerifyEmailScreen } from './features/auth/VerifyEmailScreen';
 import { WelcomeScreen } from './features/auth/WelcomeScreen';
-import { ApplicationsPage } from './features/applications/ApplicationsPage';
-import { AnalyticsPage } from './features/analytics/AnalyticsPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
-import { DiscoverJobsPage } from './features/discover/DiscoverJobsPage';
-import { InterviewsPage } from './features/interviews/InterviewsPage';
-import { RecommendedJobsPage } from './features/recommended/RecommendedJobsPage';
-import { ResumesPage } from './features/resumes/ResumesPage';
-import { SavedJobsPage } from './features/saved/SavedJobsPage';
+
+const AnalyticsPage = lazy(() =>
+  import('./features/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
+);
+const ApplicationsPage = lazy(() =>
+  import('./features/applications/ApplicationsPage').then((m) => ({ default: m.ApplicationsPage }))
+);
+const DiscoverJobsPage = lazy(() =>
+  import('./features/discover/DiscoverJobsPage').then((m) => ({ default: m.DiscoverJobsPage }))
+);
+const InterviewsPage = lazy(() =>
+  import('./features/interviews/InterviewsPage').then((m) => ({ default: m.InterviewsPage }))
+);
+const RecommendedJobsPage = lazy(() =>
+  import('./features/recommended/RecommendedJobsPage').then((m) => ({ default: m.RecommendedJobsPage }))
+);
+const ResumesPage = lazy(() =>
+  import('./features/resumes/ResumesPage').then((m) => ({ default: m.ResumesPage }))
+);
+const SavedJobsPage = lazy(() =>
+  import('./features/saved/SavedJobsPage').then((m) => ({ default: m.SavedJobsPage }))
+);
 import { SavedJobsProvider } from './state/SavedJobsContext';
 import { EducationStep } from './features/onboarding/EducationStep';
 import { PersonalStep } from './features/onboarding/PersonalStep';
@@ -216,50 +231,52 @@ export function App() {
         onSignOut={handleLogout}
         onNotify={(msg) => pushToast(msg)}
       >
-        {navRoute === 'overview' ? (
-          <DashboardPage
-            onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
-            onNotify={pushToast}
-          />
-        ) : navRoute === 'discover' ? (
-          <DiscoverJobsPage onNotify={pushToast} />
-        ) : navRoute === 'recommended' ? (
-          <RecommendedJobsPage
-            onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
-            onNavigateDiscover={() => setNavRoute('discover')}
-            onNotify={pushToast}
-          />
-        ) : navRoute === 'saved' ? (
-          <SavedJobsPage
-            onNavigateDiscover={() => setNavRoute('discover')}
-            onNavigateApplications={() => setNavRoute('applications')}
-            onNotify={pushToast}
-          />
-        ) : navRoute === 'applications' ? (
-          <ApplicationsPage
-            onNavigateSaved={() => setNavRoute('saved')}
-            onNavigateDiscover={() => setNavRoute('discover')}
-            onNotify={pushToast}
-          />
-        ) : navRoute === 'interviews' ? (
-          <InterviewsPage
-            onNavigateApplications={() => setNavRoute('applications')}
-            onNotify={pushToast}
-          />
-        ) : navRoute === 'resumes' ? (
-          <ResumesPage onNotify={pushToast} />
-        ) : navRoute === 'analytics' ? (
-          <AnalyticsPage onNavigateRoute={setNavRoute} onNotify={pushToast} />
-        ) : (
-          <div className="jp-reveal">
-            <EmptyState
-              title={`${activeNav.label} is coming soon`}
-              description="Your account and profile are saved securely. This workspace view will be enabled in the next release."
-              actionLabel="Return to Overview"
-              onAction={() => setNavRoute('overview')}
+        <Suspense fallback={<div className="jp-analytics__skeleton" style={{ height: 260 }} aria-label="Loading workspace section" />}>
+          {navRoute === 'overview' ? (
+            <DashboardPage
+              onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
+              onNotify={pushToast}
             />
-          </div>
-        )}
+          ) : navRoute === 'discover' ? (
+            <DiscoverJobsPage onNotify={pushToast} />
+          ) : navRoute === 'recommended' ? (
+            <RecommendedJobsPage
+              onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
+              onNavigateDiscover={() => setNavRoute('discover')}
+              onNotify={pushToast}
+            />
+          ) : navRoute === 'saved' ? (
+            <SavedJobsPage
+              onNavigateDiscover={() => setNavRoute('discover')}
+              onNavigateApplications={() => setNavRoute('applications')}
+              onNotify={pushToast}
+            />
+          ) : navRoute === 'applications' ? (
+            <ApplicationsPage
+              onNavigateSaved={() => setNavRoute('saved')}
+              onNavigateDiscover={() => setNavRoute('discover')}
+              onNotify={pushToast}
+            />
+          ) : navRoute === 'interviews' ? (
+            <InterviewsPage
+              onNavigateApplications={() => setNavRoute('applications')}
+              onNotify={pushToast}
+            />
+          ) : navRoute === 'resumes' ? (
+            <ResumesPage onNotify={pushToast} />
+          ) : navRoute === 'analytics' ? (
+            <AnalyticsPage onNavigateRoute={setNavRoute} onNotify={pushToast} />
+          ) : (
+            <div className="jp-reveal">
+              <EmptyState
+                title={`${activeNav.label} is coming soon`}
+                description="Your account and profile are saved securely. This workspace view will be enabled in the next release."
+                actionLabel="Return to Overview"
+                onAction={() => setNavRoute('overview')}
+              />
+            </div>
+          )}
+        </Suspense>
 
         <Modal
           open={commandOpen}

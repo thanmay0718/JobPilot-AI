@@ -86,6 +86,32 @@ export function AnalyticsPage({ onNavigateRoute }: AnalyticsPageProps) {
   const [companyPage, setCompanyPage] = useState(0);
   const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
 
+  // Debounced text filters (300ms) so rapid typing never spams backend endpoints
+  const [debouncedCompany, setDebouncedCompany] = useState('');
+  const [debouncedRole, setDebouncedRole] = useState('');
+  const [debouncedLocation, setDebouncedLocation] = useState('');
+  const [debouncedCompanySearch, setDebouncedCompanySearch] = useState('');
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedCompany(company), 300);
+    return () => window.clearTimeout(t);
+  }, [company]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedRole(role), 300);
+    return () => window.clearTimeout(t);
+  }, [role]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedLocation(location), 300);
+    return () => window.clearTimeout(t);
+  }, [location]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedCompanySearch(companySearch), 300);
+    return () => window.clearTimeout(t);
+  }, [companySearch]);
+
   // Independent section data states so one failure never breaks the workspace
   const [overview, setOverview] = useState<SectionState<AnalyticsOverviewResponse>>(emptySection);
   const [appsData, setAppsData] = useState<SectionState<AnalyticsApplicationsResponse>>(emptySection);
@@ -125,15 +151,20 @@ export function AnalyticsPage({ onNavigateRoute }: AnalyticsPageProps) {
       range,
       from: customFrom,
       to: customTo,
-      company,
-      role,
-      location,
+      company: debouncedCompany,
+      role: debouncedRole,
+      location: debouncedLocation,
       employmentType,
       workMode,
       resumeId,
     }),
-    [range, customFrom, customTo, company, role, location, employmentType, workMode, resumeId]
+    [range, customFrom, customTo, debouncedCompany, debouncedRole, debouncedLocation, employmentType, workMode, resumeId]
   );
+
+  // Reset company pagination whenever any global filter changes
+  useEffect(() => {
+    setCompanyPage(0);
+  }, [baseFilter]);
 
   const isCustomIncomplete = range === 'custom' && (!customFrom || !customTo);
 
@@ -182,7 +213,7 @@ export function AnalyticsPage({ onNavigateRoute }: AnalyticsPageProps) {
       void loadSection('skills', () => analyticsApi.skills(qs), setSkillsData);
     } else if (activeTab === 'companies') {
       const qs = buildAnalyticsQueryString(baseFilter, {
-        q: companySearch.trim() || undefined,
+        q: debouncedCompanySearch.trim() || undefined,
         sortBy: companySort,
         sortDir: companySort === 'company' ? 'asc' : 'desc',
         page: companyPage,
@@ -193,7 +224,7 @@ export function AnalyticsPage({ onNavigateRoute }: AnalyticsPageProps) {
       const qs = buildAnalyticsQueryString(baseFilter);
       void loadSection('insights', () => analyticsApi.insights(qs), setInsightsData);
     }
-  }, [activeTab, baseFilter, granularity, companySearch, companySort, companyPage, isCustomIncomplete, loadSection]);
+  }, [activeTab, baseFilter, granularity, debouncedCompanySearch, companySort, companyPage, isCustomIncomplete, loadSection]);
 
   const resetFilters = () => {
     setRange('30d');

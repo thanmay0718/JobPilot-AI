@@ -37,6 +37,9 @@ import com.placementpilot.backend.application.repository.ApplicationRepository;
 import com.placementpilot.backend.application.repository.SavedJobRepository;
 import com.placementpilot.backend.common.exception.BusinessValidationException;
 import com.placementpilot.backend.common.model.ApplicationStatus;
+import com.placementpilot.backend.job.collection.normalization.LocationNormalizer;
+import com.placementpilot.backend.job.entity.JobLocation;
+import com.placementpilot.backend.job.repository.JobLocationRepository;
 import com.placementpilot.backend.matching.dto.MatchDtos.MatchDetailsPayload;
 import com.placementpilot.backend.matching.entity.JobMatch;
 import com.placementpilot.backend.matching.entity.MatchExplanation;
@@ -95,6 +98,7 @@ public class CareerAnalyticsService {
     private static final DateTimeFormatter MONTH_LABEL = DateTimeFormatter.ofPattern("MMM yyyy");
     private static final int LOW_SAMPLE_THRESHOLD = 5;
     private static final int MAX_COMPANY_PAGE_SIZE = 100;
+    private static final int IN_CLAUSE_BATCH_SIZE = 200;
 
     private static final Set<InterviewRoundType> ASSESSMENT_TYPES = Set.of(
             InterviewRoundType.ONLINE_ASSESSMENT,
@@ -129,6 +133,7 @@ public class CareerAnalyticsService {
     private final ApplicationInterviewRoundRepository interviewRoundRepository;
     private final SavedJobRepository savedJobRepository;
     private final ResumeRepository resumeRepository;
+    private final JobLocationRepository jobLocationRepository;
     private final JobMatchRepository jobMatchRepository;
     private final MatchExplanationRepository matchExplanationRepository;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
@@ -140,6 +145,7 @@ public class CareerAnalyticsService {
             ApplicationInterviewRoundRepository interviewRoundRepository,
             SavedJobRepository savedJobRepository,
             ResumeRepository resumeRepository,
+            JobLocationRepository jobLocationRepository,
             JobMatchRepository jobMatchRepository,
             MatchExplanationRepository matchExplanationRepository,
             NotificationPreferenceRepository notificationPreferenceRepository,
@@ -150,6 +156,7 @@ public class CareerAnalyticsService {
         this.interviewRoundRepository = interviewRoundRepository;
         this.savedJobRepository = savedJobRepository;
         this.resumeRepository = resumeRepository;
+        this.jobLocationRepository = jobLocationRepository;
         this.jobMatchRepository = jobMatchRepository;
         this.matchExplanationRepository = matchExplanationRepository;
         this.notificationPreferenceRepository = notificationPreferenceRepository;
@@ -274,7 +281,7 @@ public class CareerAnalyticsService {
         );
 
         List<MilestoneCount> milestones = buildMilestones(submittedCurrent, reachedMap);
-        List<InsightItem> topInsights = buildInsightsList(userId, filter, scopedApps, submittedCurrent, reachedMap, allRounds, now, today);
+        List<InsightItem> topInsights = buildInsightsList(userId, filter, scopedApps, submittedCurrent, reachedMap, allResumes, allRounds, now, today);
         if (topInsights.size() > 4) {
             topInsights = topInsights.subList(0, 4);
         }
@@ -362,26 +369,41 @@ public class CareerAnalyticsService {
         }
 
         List<ApplicationInterviewRound> allRounds = interviewRoundRepository.findByApplicationUserIdOrderByScheduledAtAsc(userId);
+        // Historical interview activity is strictly bounded to the selected period.
+        // Future scheduled rounds NEVER inflate historical period counts.
         List<ApplicationInterviewRound> periodRounds = allRounds.stream()
                 .filter(r -> scopedAppIds.contains(r.getApplication().getId()))
                 .filter(r -> {
                     Instant ref = r.getScheduledAt() != null ? r.getScheduledAt() : r.getCreatedAt();
-                    boolean isFutureActive = (r.getStatus() == InterviewRoundStatus.SCHEDULED
-                            || r.getStatus() == InterviewRoundStatus.RESCHEDULED)
-                            && r.getScheduledAt() != null && !r.getScheduledAt().isBefore(now);
-                    return filter.inCurrentPeriod(ref) || (isFutureActive && filter.toDate().equals(LocalDate.now(filter.zone())));
+                    return filter.inCurrentPeriod(ref);
                 })
                 .toList();
+
+        // Current upcoming schedule & past awaiting update are current-state populations across scoped applications.
+        long upcoming = 0;
+        long assessmentsPending = 0;
+        long pastAwaitingUpdate = 0;
+        for (ApplicationInterviewRound r : allRounds) {
+            if (!scopedAppIds.contains(r.getApplication().getId())) continue;
+            InterviewRoundStatus st = r.getStatus();
+            if (st == InterviewRoundStatus.SCHEDULED || st == InterviewRoundStatus.RESCHEDULED) {
+                if (r.getScheduledAt() != null && r.getScheduledAt().isBefore(now)) {
+                    pastAwaitingUpdate++;
+                } else if (r.getScheduledAt() != null && !r.getScheduledAt().isBefore(now)) {
+                    upcoming++;
+                    if (ASSESSMENT_TYPES.contains(r.getRoundType())) {
+                        assessmentsPending++;
+                    }
+                }
+            }
+        }
 
         long totalRounds = periodRounds.size();
         long scheduledRounds = 0;
         long completedRounds = 0;
         long cancelledRounds = 0;
         long rescheduledRounds = 0;
-        long upcoming = 0;
-        long assessmentsPending = 0;
         long assessmentsCompleted = 0;
-        long pastAwaitingUpdate = 0;
 
         Map<InterviewRoundType, long[]> typeStats = new EnumMap<>(InterviewRoundType.class);
         for (InterviewRoundType t : InterviewRoundType.values()) {
@@ -407,13 +429,7 @@ public class CareerAnalyticsService {
                     bucket[7]++;
                 }
                 if (isPastUnresolved) {
-                    pastAwaitingUpdate++;
                     bucket[8]++;
-                } else if (r.getScheduledAt() != null && !r.getScheduledAt().isBefore(now)) {
-                    upcoming++;
-                }
-                if (ASSESSMENT_TYPES.contains(rt)) {
-                    assessmentsPending++;
                 }
             } else if (COMPLETED_ROUND_STATUSES.contains(st)) {
                 completedRounds++;
@@ -508,20 +524,29 @@ public class CareerAnalyticsService {
                 daysInterviewToOffer.size(),
                 byRoundType,
                 feedbackSummaries,
-                "Round counts are distinct from application counts (one application may have multiple rounds). Completing a round does not imply passing; only explicit PASSED/FAILED statuses determine outcomes."
+                "Historical round counts (total, completed, cancelled, byRoundType) are strictly bounded to the selected period. Upcoming interviews, pending assessments, and past awaiting update reflect current active schedule state across matching applications. Completing a round does not imply passing."
         );
     }
 
     @Transactional(readOnly = true)
     public ResumePerformanceResponse getResumes(UUID userId, CareerAnalyticsFilter filter) {
         List<Resume> currentResumes = resumeRepository.findByUserIdOrderByUploadedAtDesc(userId);
+        List<Application> scopedApps = applyAttributeFilters(applicationRepository.findByUserId(userId), filter);
+        Map<UUID, Set<ApplicationStatus>> reachedMap = buildReachedStatusesMap(userId);
+        return buildResumePerformance(filter, currentResumes, scopedApps, reachedMap);
+    }
+
+    private ResumePerformanceResponse buildResumePerformance(
+            CareerAnalyticsFilter filter,
+            List<Resume> currentResumes,
+            List<Application> scopedApps,
+            Map<UUID, Set<ApplicationStatus>> reachedMap
+    ) {
         Map<UUID, Resume> resumeById = new HashMap<>();
         for (Resume r : currentResumes) {
             resumeById.put(r.getId(), r);
         }
 
-        List<Application> scopedApps = applyAttributeFilters(applicationRepository.findByUserId(userId), filter);
-        Map<UUID, Set<ApplicationStatus>> reachedMap = buildReachedStatusesMap(userId);
         List<Application> submitted = scopedApps.stream()
                 .filter(a -> a.getAppliedAt() != null && filter.inCurrentPeriod(a.getAppliedAt()))
                 .toList();
@@ -631,8 +656,10 @@ public class CareerAnalyticsService {
 
     @Transactional(readOnly = true)
     public SkillIntelligenceResponse getSkills(UUID userId, CareerAnalyticsFilter filter) {
-        List<JobMatch> matches = jobMatchRepository.findAllLatestWithJobAndCompanyByUserId(userId);
+        // Strictly exclude stale matches and inactive/expired jobs while retaining valid below-threshold matches.
+        List<JobMatch> matches = jobMatchRepository.findAllCurrentEligibleWithJobAndCompanyByUserId(userId);
         List<JobMatch> filteredMatches = matches.stream()
+                .filter(m -> filter.inCurrentPeriod(m.getGeneratedAt()))
                 .filter(m -> matchesSkillFilter(m, filter))
                 .toList();
 
@@ -642,10 +669,28 @@ public class CareerAnalyticsService {
             uniqueByJob.putIfAbsent(m.getJob().getId(), m);
         }
 
+        // Apply alias-aware location filter via bounded IN batches against job_locations.
+        if (filter.location() != null && !uniqueByJob.isEmpty()) {
+            Set<String> locationAliases = LocationNormalizer.aliasesLower(filter.location());
+            List<UUID> jobIds = new ArrayList<>(uniqueByJob.keySet());
+            Set<UUID> matchingJobIds = new HashSet<>();
+            for (int i = 0; i < jobIds.size(); i += IN_CLAUSE_BATCH_SIZE) {
+                List<UUID> chunk = jobIds.subList(i, Math.min(jobIds.size(), i + IN_CLAUSE_BATCH_SIZE));
+                for (JobLocation loc : jobLocationRepository.findByJobIdIn(chunk)) {
+                    if (matchesLocationAliases(loc, locationAliases)) {
+                        matchingJobIds.add(loc.getJob().getId());
+                    }
+                }
+            }
+            uniqueByJob.keySet().retainAll(matchingJobIds);
+        }
+
+        // Fetch match explanations in bounded IN batches (never an unbounded SQL IN clause).
         List<UUID> matchIds = uniqueByJob.values().stream().map(JobMatch::getId).toList();
         Map<UUID, MatchExplanation> explanationByMatchId = new HashMap<>();
-        if (!matchIds.isEmpty()) {
-            for (MatchExplanation me : matchExplanationRepository.findByJobMatchIdIn(matchIds)) {
+        for (int i = 0; i < matchIds.size(); i += IN_CLAUSE_BATCH_SIZE) {
+            List<UUID> chunk = matchIds.subList(i, Math.min(matchIds.size(), i + IN_CLAUSE_BATCH_SIZE));
+            for (MatchExplanation me : matchExplanationRepository.findByJobMatchIdIn(chunk)) {
                 explanationByMatchId.put(me.getJobMatch().getId(), me);
             }
         }
@@ -970,17 +1015,18 @@ public class CareerAnalyticsService {
         LocalDate today = LocalDate.now(filter.zone());
         List<Application> scopedApps = applyAttributeFilters(applicationRepository.findByUserId(userId), filter);
         Map<UUID, Set<ApplicationStatus>> reachedMap = buildReachedStatusesMap(userId);
+        List<Resume> allResumes = resumeRepository.findByUserIdOrderByUploadedAtDesc(userId);
         List<ApplicationInterviewRound> allRounds = interviewRoundRepository.findByApplicationUserIdOrderByScheduledAtAsc(userId);
         List<Application> submittedCurrent = scopedApps.stream()
                 .filter(a -> a.getAppliedAt() != null && filter.inCurrentPeriod(a.getAppliedAt()))
                 .toList();
 
-        List<InsightItem> insights = buildInsightsList(userId, filter, scopedApps, submittedCurrent, reachedMap, allRounds, now, today);
+        List<InsightItem> insights = buildInsightsList(userId, filter, scopedApps, submittedCurrent, reachedMap, allResumes, allRounds, now, today);
 
         return new CareerInsightsResponse(
                 toFilterMeta(filter),
                 insights,
-                "Generated deterministically from your recorded activity, interview rounds, resume snapshots, and latest skill match explanations. Contains no hiring predictions or probability claims."
+                "Generated deterministically from your recorded activity, interview rounds, resume snapshots, and latest non-stale active skill match explanations. Contains no hiring predictions or probability claims."
         );
     }
 
@@ -990,6 +1036,7 @@ public class CareerAnalyticsService {
             List<Application> scopedApps,
             List<Application> submittedCurrent,
             Map<UUID, Set<ApplicationStatus>> reachedMap,
+            List<Resume> allResumes,
             List<ApplicationInterviewRound> allRounds,
             Instant now,
             LocalDate today
@@ -1080,8 +1127,8 @@ public class CareerAnalyticsService {
             ));
         }
 
-        // 6. Resume comparison observation (only with reliable sample >= 5)
-        ResumePerformanceResponse resumePerf = getResumes(userId, filter);
+        // 6. Resume comparison observation (reuses already-loaded resumes, apps & events — no duplicate DB reads)
+        ResumePerformanceResponse resumePerf = buildResumePerformance(filter, allResumes, scopedApps, reachedMap);
         List<ResumePerformanceItem> eligibleResumes = resumePerf.versions().stream()
                 .filter(r -> !r.unattributed() && r.applicationsSubmitted() >= LOW_SAMPLE_THRESHOLD)
                 .sorted(Comparator.comparing(ResumePerformanceItem::interviewRate).reversed())
@@ -1269,7 +1316,15 @@ public class CareerAnalyticsService {
             }
             if (filter.location() != null) {
                 String loc = a.getSnapshotLocation() == null ? "" : a.getSnapshotLocation().toLowerCase(Locale.ROOT);
-                if (!loc.contains(filter.location().toLowerCase(Locale.ROOT))) return false;
+                Set<String> aliases = LocationNormalizer.aliasesLower(filter.location());
+                boolean matched = false;
+                for (String alias : aliases) {
+                    if (loc.contains(alias)) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) return false;
             }
             if (filter.employmentType() != null) {
                 String et = a.getJob().getEmploymentType() == null ? "" : a.getJob().getEmploymentType().name();
@@ -1307,6 +1362,19 @@ public class CareerAnalyticsService {
             if (m.getResume() == null || !filter.resumeId().equals(m.getResume().getId())) return false;
         }
         return true;
+    }
+
+    private static boolean matchesLocationAliases(JobLocation loc, Set<String> aliases) {
+        if (loc == null || aliases.isEmpty()) return false;
+        String city = loc.getCity() == null ? "" : loc.getCity().toLowerCase(Locale.ROOT);
+        String raw = loc.getRawLocationText() == null ? "" : loc.getRawLocationText().toLowerCase(Locale.ROOT);
+        String state = loc.getState() == null ? "" : loc.getState().toLowerCase(Locale.ROOT);
+        for (String alias : aliases) {
+            if (city.contains(alias) || raw.contains(alias) || state.contains(alias)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Map<UUID, Set<ApplicationStatus>> buildReachedStatusesMap(UUID userId) {

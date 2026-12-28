@@ -69,6 +69,19 @@ public interface JobMatchRepository extends JpaRepository<JobMatch, UUID>, JpaSp
               JOIN FETCH j.company c
              WHERE m.user.id = :userId
                AND m.latest = true
+               AND m.stale = false
+               AND j.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+             ORDER BY m.generatedAt DESC
+            """)
+    List<JobMatch> findAllCurrentEligibleWithJobAndCompanyByUserId(@Param("userId") UUID userId);
+
+    @Query("""
+            SELECT m
+              FROM JobMatch m
+              JOIN FETCH m.job j
+              JOIN FETCH j.company c
+             WHERE m.user.id = :userId
+               AND m.latest = true
              ORDER BY m.generatedAt DESC
             """)
     List<JobMatch> findAllLatestWithJobAndCompanyByUserId(@Param("userId") UUID userId);
