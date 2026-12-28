@@ -73,6 +73,7 @@ public class ApplicationController {
     @Operation(summary = "List, search, filter, and sort applications owned by the authenticated candidate")
     public ResponseEntity<PageResponseDto<ApplicationResponse>> list(
             @AuthenticationPrincipal CustomUserDetails principal,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) ApplicationStatus status,
             @RequestParam(required = false) String company,
             @RequestParam(required = false) String jobTitle,
@@ -92,7 +93,7 @@ public class ApplicationController {
                 new ApplicationTrackingService.ApplicationFilterCriteria(
                         status, company, jobTitle, location, appliedFrom, appliedTo,
                         minMatchScore, maxMatchScore, resumeId, employmentType, workMode,
-                        hasUpcomingInterviews, hasPendingFollowUp);
+                        hasUpcomingInterviews, hasPendingFollowUp, q);
         return ResponseEntity.ok(PageResponseDto.from(trackingService.listApplications(principal.getId(), criteria, pageable)));
     }
 

@@ -16,6 +16,14 @@ public interface ApplicationEventRepository extends JpaRepository<ApplicationEve
     List<ApplicationEvent> findByApplicationIdOrderByOccurredAtAscIdAsc(UUID applicationId);
 
     @Query("""
+            SELECT e
+              FROM ApplicationEvent e
+             WHERE e.application.user.id = :userId
+             ORDER BY e.occurredAt ASC, e.id ASC
+            """)
+    List<ApplicationEvent> findAllByUserIdOrderByOccurredAtAsc(@Param("userId") UUID userId);
+
+    @Query("""
             SELECT COUNT(DISTINCT e.application.id)
               FROM ApplicationEvent e
              WHERE e.application.user.id = :userId

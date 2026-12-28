@@ -104,9 +104,8 @@ public class ApplicationStatisticsService {
                 userId, List.of(InterviewRoundStatus.COMPLETED, InterviewRoundStatus.PASSED,
                         InterviewRoundStatus.FAILED, InterviewRoundStatus.RESULT_PENDING));
         long upcomingInterviews = interviewRoundRepository
-                .findByApplicationUserIdAndStatusInAndScheduledAtGreaterThanEqualOrderByScheduledAtAsc(
-                        userId, List.of(InterviewRoundStatus.SCHEDULED, InterviewRoundStatus.RESCHEDULED), Instant.now())
-                .size();
+                .countByApplicationUserIdAndStatusInAndScheduledAtGreaterThanEqual(
+                        userId, List.of(InterviewRoundStatus.SCHEDULED, InterviewRoundStatus.RESCHEDULED), Instant.now());
         long upcomingFollowUps = applicationRepository.countUpcomingFollowUps(userId, today, TERMINAL_STATUSES);
 
         long submittedToday = applicationRepository.countByUserIdAndAppliedAtGreaterThanEqual(userId, startOfDay);

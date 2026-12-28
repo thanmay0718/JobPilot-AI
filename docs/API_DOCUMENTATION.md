@@ -231,3 +231,17 @@ Example `GET /api/v1/jobs/eligible?page=0&size=20&sort=postedAt,desc` response (
   "empty": false
 }
 ```
+
+## Career Analytics Endpoints (Task 1.17.9)
+
+All endpoints require Bearer JWT authentication and derive `userId` strictly from `CustomUserDetails`.
+
+- `GET /api/v1/analytics/overview`
+- `GET /api/v1/analytics/applications?granularity=DAILY|WEEKLY|MONTHLY`
+- `GET /api/v1/analytics/interviews`
+- `GET /api/v1/analytics/resumes`
+- `GET /api/v1/analytics/skills`
+- `GET /api/v1/analytics/companies?q=&sortBy=applications|interviews|offers|score|recent|company&sortDir=asc|desc&page=0&size=20`
+- `GET /api/v1/analytics/insights`
+
+See [CAREER_ANALYTICS.md](CAREER_ANALYTICS.md), [ANALYTICS_METRICS.md](ANALYTICS_METRICS.md), and [ANALYTICS_FILTERS.md](ANALYTICS_FILTERS.md) for response semantics, formulas, and timezone rules.

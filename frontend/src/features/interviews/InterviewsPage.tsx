@@ -20,7 +20,7 @@ import {
   detectScheduleConflicts,
   formatDateKeyInTimezone,
   isoToDateTimeLocalInput,
-  zonedDateTimeInputToUtcIso,
+  resolveZonedDateTimeInput,
   type DerivedRoundTiming,
 } from './interviewScheduleUtils';
 
@@ -183,6 +183,7 @@ export function InterviewsPage({
   const [schedNotes, setSchedNotes] = useState('');
   const [schedBusy, setSchedBusy] = useState(false);
   const [allowOverlapConfirmed, setAllowOverlapConfirmed] = useState(false);
+  const [selectedAmbiguousUtc, setSelectedAmbiguousUtc] = useState<string>('');
 
   // Cancel interview modal
   const [cancelTarget, setCancelTarget] = useState<InterviewRoundItem | null>(null);
@@ -287,18 +288,33 @@ export function InterviewsPage({
   const completedCount = timedRounds.filter(({ info }) => info.timing === 'COMPLETED').length;
   const pendingOffersCount = offers.filter((o) => !o.decision || o.decision === 'PENDING').length;
 
+  // Full timezone resolution supporting VALID, AMBIGUOUS, NONEXISTENT, INVALID_TIMEZONE, INVALID_INPUT
+  const scheduleTimeResolution = useMemo(() => {
+    if (!schedModalOpen || !schedDateTime) return null;
+    return resolveZonedDateTimeInput(schedDateTime, schedTimezone);
+  }, [schedModalOpen, schedDateTime, schedTimezone]);
+
+  const effectiveScheduledUtc = useMemo(() => {
+    if (!scheduleTimeResolution) return null;
+    if (scheduleTimeResolution.status === 'VALID') return scheduleTimeResolution.utcIso;
+    if (scheduleTimeResolution.status === 'AMBIGUOUS' && selectedAmbiguousUtc) {
+      return scheduleTimeResolution.candidates.some((c) => c.utcIso === selectedAmbiguousUtc)
+        ? selectedAmbiguousUtc
+        : null;
+    }
+    return null;
+  }, [scheduleTimeResolution, selectedAmbiguousUtc]);
+
   // Live scheduling conflict check for Schedule / Reschedule modal
   const proposedConflicts = useMemo(() => {
-    if (!schedModalOpen || !schedDateTime) return [];
-    const utcIso = zonedDateTimeInputToUtcIso(schedDateTime, schedTimezone);
-    if (!utcIso) return [];
+    if (!schedModalOpen || !effectiveScheduledUtc) return [];
     return detectScheduleConflicts(
       interviews,
-      new Date(utcIso).getTime(),
+      new Date(effectiveScheduledUtc).getTime(),
       Number(schedDuration) || 0,
       editingRound?.id ?? null
     );
-  }, [schedModalOpen, schedDateTime, schedTimezone, schedDuration, interviews, editingRound]);
+  }, [schedModalOpen, effectiveScheduledUtc, schedDuration, interviews, editingRound]);
 
   // Reset modal forms strictly per action/record
   const openCreateSchedule = (defaultType = 'TECHNICAL_INTERVIEW') => {
@@ -318,6 +334,7 @@ export function InterviewsPage({
     setSchedInterviewer('');
     setSchedNotes('');
     setAllowOverlapConfirmed(false);
+    setSelectedAmbiguousUtc('');
     setSchedModalOpen(true);
   };
 
@@ -339,6 +356,7 @@ export function InterviewsPage({
     setSchedInterviewer(round.interviewerName ?? '');
     setSchedNotes(round.preparationNotes ?? '');
     setAllowOverlapConfirmed(false);
+    setSelectedAmbiguousUtc('');
     setSchedModalOpen(true);
   };
 
@@ -387,13 +405,23 @@ export function InterviewsPage({
 
   const handleSaveSchedule = async () => {
     if (!schedAppId || !schedTitle.trim() || schedBusy) return;
+    if (schedDateTime && !effectiveScheduledUtc) {
+      if (scheduleTimeResolution?.status === 'AMBIGUOUS') {
+        onNotify('Select which UTC occurrence you mean for this daylight-saving overlap time.', 'warning');
+      } else if (scheduleTimeResolution?.status === 'NONEXISTENT') {
+        onNotify('This local time does not exist because of daylight-saving time. Choose another time.', 'negative');
+      } else {
+        onNotify('Enter a valid date, time, and timezone.', 'negative');
+      }
+      return;
+    }
     if (proposedConflicts.length > 0 && !allowOverlapConfirmed) {
       onNotify('Scheduling conflict detected. Review warning or confirm overlap before saving.', 'warning');
       return;
     }
     setSchedBusy(true);
     try {
-      const scheduledIso = schedDateTime ? zonedDateTimeInputToUtcIso(schedDateTime, schedTimezone) : null;
+      const scheduledIso = effectiveScheduledUtc;
       if (editingRound) {
         await applicationsApi.updateInterview(editingRound.applicationId, editingRound.id, {
           status: isRescheduleMode ? 'RESCHEDULED' : editingRound.status,
@@ -1207,17 +1235,71 @@ export function InterviewsPage({
           <div className="jp-form-grid-2" style={{ gap: 10 }}>
             <div className="jp-field">
               <label htmlFor="sc-dt" className="jp-field__label">Date & time</label>
-              <input id="sc-dt" type="datetime-local" className="jp-input" value={schedDateTime} onChange={(e) => { setSchedDateTime(e.target.value); setAllowOverlapConfirmed(false); }} />
+              <input
+                id="sc-dt"
+                type="datetime-local"
+                className="jp-input"
+                value={schedDateTime}
+                onChange={(e) => {
+                  setSchedDateTime(e.target.value);
+                  setSelectedAmbiguousUtc('');
+                  setAllowOverlapConfirmed(false);
+                }}
+              />
             </div>
             <div className="jp-field">
               <label htmlFor="sc-tz" className="jp-field__label">Timezone</label>
-              <select id="sc-tz" className="jp-select" value={schedTimezone} onChange={(e) => setSchedTimezone(e.target.value)}>
+              <select
+                id="sc-tz"
+                className="jp-select"
+                value={schedTimezone}
+                onChange={(e) => {
+                  setSchedTimezone(e.target.value);
+                  setSelectedAmbiguousUtc('');
+                  setAllowOverlapConfirmed(false);
+                }}
+              >
                 {Array.from(new Set([defaultTz, ...TIMEZONES])).map((tz) => (
                   <option key={tz} value={tz}>{tz}</option>
                 ))}
               </select>
             </div>
           </div>
+
+          {scheduleTimeResolution?.status === 'AMBIGUOUS' ? (
+            <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'rgba(255,159,10,0.08)', border: '1px solid rgba(255,159,10,0.4)', fontSize: 'var(--text-label)' }}>
+              <p style={{ fontWeight: 600, color: 'var(--accent-warning)', marginBottom: 6 }}>
+                Ambiguous local time (daylight-saving overlap)
+              </p>
+              <p style={{ color: 'var(--text-secondary)', marginBottom: 8 }}>
+                This time occurs twice in {schedTimezone}. Select which occurrence to schedule:
+              </p>
+              <div className="jp-stack" style={{ gap: 6 }}>
+                {scheduleTimeResolution.candidates.map((c) => (
+                  <label key={c.utcIso} className="jp-check">
+                    <input
+                      type="radio"
+                      name="ambiguous-utc"
+                      checked={selectedAmbiguousUtc === c.utcIso}
+                      onChange={() => {
+                        setSelectedAmbiguousUtc(c.utcIso);
+                        setAllowOverlapConfirmed(false);
+                      }}
+                    />
+                    <span>{c.offsetLabel} — {c.utcIso}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : scheduleTimeResolution?.status === 'NONEXISTENT' ? (
+            <p style={{ fontSize: 'var(--text-label)', color: 'var(--accent-negative)' }}>
+              This local time does not exist in {schedTimezone} due to daylight-saving spring-forward. Choose a different time.
+            </p>
+          ) : scheduleTimeResolution?.status === 'INVALID_TIMEZONE' ? (
+            <p style={{ fontSize: 'var(--text-label)', color: 'var(--accent-negative)' }}>
+              Invalid IANA timezone selected.
+            </p>
+          ) : null}
 
           <div className="jp-form-grid-2" style={{ gap: 10 }}>
             <div className="jp-field">

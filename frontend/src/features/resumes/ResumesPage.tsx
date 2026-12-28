@@ -61,9 +61,163 @@ export function ResumesPage({
   const [uploading, setUploading] = useState(false);
   const [parsingId, setParsingId] = useState<string | null>(null);
   const [primaryBusyId, setPrimaryBusyId] = useState<string | null>(null);
+  const [primaryConfirmTarget, setPrimaryConfirmTarget] = useState<ResumeResponse | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ResumeResponse | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [previewTarget, setPreviewTarget] = useState<ResumeResponse | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewUrlRef = useRef<string | null>(null);
+  const previewSeqRef = useRef(0);
+
+  const [renameTarget, setRenameTarget] = useState<ResumeResponse | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+
+  const [versionUploadTarget, setVersionUploadTarget] = useState<ResumeResponse | null>(null);
+  const [versionNotes, setVersionNotes] = useState('');
+  const [versionFile, setVersionFile] = useState<File | null>(null);
+  const [versionUploading, setVersionUploading] = useState(false);
+
+  const [historyTarget, setHistoryTarget] = useState<ResumeResponse | null>(null);
+  const [historyVersions, setHistoryVersions] = useState<ResumeResponse[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Strictly revoke temporary object URLs and invalidate pending preview requests on unmount.
+  useEffect(() => {
+    return () => {
+      previewSeqRef.current += 1;
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  const closePreview = () => {
+    previewSeqRef.current += 1;
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewUrl(null);
+    setPreviewTarget(null);
+    setPreviewLoading(false);
+  };
+
+  const openPreview = async (resume: ResumeResponse) => {
+    const seq = ++previewSeqRef.current;
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPreviewUrl(null);
+    setPreviewTarget(resume);
+    setPreviewLoading(true);
+    try {
+      const blob = await resumeApi.downloadBlob(resume.id);
+      if (seq !== previewSeqRef.current) {
+        // Stale response for closed or replaced preview: discard silently without touching active state.
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      previewUrlRef.current = url;
+      setPreviewUrl(url);
+    } catch (err) {
+      if (seq !== previewSeqRef.current) return;
+      onNotify(err instanceof ApiError ? err.message : 'Unable to preview resume.', 'negative');
+    } finally {
+      if (seq === previewSeqRef.current) {
+        setPreviewLoading(false);
+      }
+    }
+  };
+
+  const openRenameModal = (resume: ResumeResponse) => {
+    setRenameTarget(resume);
+    setRenameDraft(resume.displayName || resume.fileName);
+  };
+
+  const handleRenameSubmit = async () => {
+    if (!renameTarget || renameBusy) return;
+    const trimmed = renameDraft.trim();
+    if (!trimmed) {
+      onNotify('Display name cannot be blank.', 'warning');
+      return;
+    }
+    setRenameBusy(true);
+    try {
+      const updated = await resumeApi.rename(renameTarget.id, trimmed);
+      setResumes((prev) =>
+        prev.map((r) =>
+          (r.collectionId && r.collectionId === updated.collectionId) || r.id === updated.id
+            ? { ...r, displayName: updated.displayName }
+            : r
+        )
+      );
+      setRenameTarget(null);
+      onNotify('Resume renamed.', 'positive');
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Could not rename resume.', 'negative');
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
+  const openVersionHistory = async (resume: ResumeResponse) => {
+    setHistoryTarget(resume);
+    setHistoryVersions([]);
+    setHistoryLoading(true);
+    try {
+      const list = await resumeApi.listVersions(resume.id);
+      setHistoryVersions(list);
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Could not load version history.', 'negative');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleUploadNewVersion = async () => {
+    if (!versionUploadTarget || !versionFile || versionUploading) return;
+    const colId = versionUploadTarget.collectionId || versionUploadTarget.id;
+    setVersionUploading(true);
+    try {
+      const created = await resumeApi.uploadVersion(colId, versionFile, versionNotes);
+      onNotify(`Uploaded v${created.versionNumber ?? '?'} of ${created.displayName || created.fileName}.`, 'positive');
+      setVersionUploadTarget(null);
+      setVersionFile(null);
+      setVersionNotes('');
+      try {
+        const parsed = await resumeApi.parse(created.id);
+        setParsedMap((prev) => ({ ...prev, [created.id]: parsed }));
+      } catch {
+        // Non-fatal: user can retry parsing explicitly.
+      }
+      void loadAll();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Could not upload new version.', 'negative');
+    } finally {
+      setVersionUploading(false);
+    }
+  };
+
+  const handleDownload = async (resume: ResumeResponse) => {
+    try {
+      const blob = await resumeApi.downloadBlob(resume.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = resume.fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Unable to download resume.', 'negative');
+    }
+  };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -306,9 +460,9 @@ export function ResumesPage({
               <div key={r.id} className="jp-card" style={{ padding: 20, borderColor: r.primary ? 'var(--accent-primary)' : undefined }}>
                 <div className="jp-row-between" style={{ alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ minWidth: 0 }}>
-                    <h3 style={{ fontWeight: 600, fontSize: '0.98rem', wordBreak: 'break-word' }}>{r.fileName}</h3>
+                    <h3 style={{ fontWeight: 600, fontSize: '0.98rem', wordBreak: 'break-word' }}>{r.displayName || r.fileName}</h3>
                     <p style={{ fontSize: 'var(--text-label)', color: 'var(--text-muted)', marginTop: 2 }}>
-                      {formatBytes(r.fileSizeBytes)} · {formatDate(r.uploadedAt)}
+                      {r.fileName} · {formatBytes(r.fileSizeBytes)} · {formatDate(r.uploadedAt)}
                     </p>
                   </div>
                   {h.overallScore != null ? (
@@ -316,18 +470,34 @@ export function ResumesPage({
                   ) : null}
                 </div>
                 <div className="jp-row" style={{ marginTop: 10, gap: 6, flexWrap: 'wrap' }}>
+                  <Badge tone="neutral">v{r.versionNumber ?? 1}</Badge>
                   {r.primary ? <Badge tone="accent">Primary</Badge> : null}
                   <Badge tone={parseStatusTone(r.parseStatus)}>{r.parseStatus}</Badge>
                 </div>
                 <div className="jp-row" style={{ marginTop: 16, gap: 6, flexWrap: 'wrap' }}>
-                  <Button variant="secondary" size="sm" onClick={() => { setSelectedId(r.id); setTab('analysis'); }}>
+                  <Button variant="secondary" size="sm" onClick={() => void openPreview(r)}>
+                    Preview
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => void openVersionHistory(r)}>
+                    Versions
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setVersionUploadTarget(r); setVersionFile(null); setVersionNotes(''); }}>
+                    New version
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => openRenameModal(r)}>
+                    Rename
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => void handleDownload(r)}>
+                    Download
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setSelectedId(r.id); setTab('analysis'); }}>
                     Analyze
                   </Button>
                   <Button variant="ghost" size="sm" loading={parsingId === r.id} onClick={() => handleParse(r.id)}>
                     {r.parseStatus === 'PARSED' ? 'Re-parse' : 'Retry'}
                   </Button>
                   {!r.primary ? (
-                    <Button variant="ghost" size="sm" loading={primaryBusyId === r.id} onClick={() => handleSetPrimary(r.id)}>
+                    <Button variant="ghost" size="sm" loading={primaryBusyId === r.id} onClick={() => setPrimaryConfirmTarget(r)}>
                       Set primary
                     </Button>
                   ) : null}
@@ -459,6 +629,178 @@ export function ResumesPage({
           ))}
         </div>
       )}
+
+      <Modal
+        open={Boolean(renameTarget)}
+        onClose={() => setRenameTarget(null)}
+        title="Rename resume"
+        description="Updates the display label only. Original uploaded filename and stored file remain unchanged."
+        footer={
+          <div className="jp-row" style={{ gap: 8 }}>
+            <Button variant="secondary" onClick={() => setRenameTarget(null)}>Cancel</Button>
+            <Button variant="primary" loading={renameBusy} onClick={handleRenameSubmit}>Save name</Button>
+          </div>
+        }
+      >
+        <div className="jp-field">
+          <label htmlFor="rn-name" className="jp-field__label">Display name (max 120 chars)</label>
+          <input
+            id="rn-name"
+            className="jp-input"
+            maxLength={120}
+            value={renameDraft}
+            onChange={(e) => setRenameDraft(e.target.value)}
+          />
+          <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 4 }}>
+            Original file: {renameTarget?.fileName}
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(versionUploadTarget)}
+        onClose={() => setVersionUploadTarget(null)}
+        title="Upload new resume version"
+        description={versionUploadTarget ? `Adding next version to "${versionUploadTarget.displayName || versionUploadTarget.fileName}" (current: v${versionUploadTarget.versionNumber ?? 1}). Existing primary is preserved.` : undefined}
+        footer={
+          <div className="jp-row" style={{ gap: 8 }}>
+            <Button variant="secondary" onClick={() => setVersionUploadTarget(null)}>Cancel</Button>
+            <Button variant="primary" loading={versionUploading} disabled={!versionFile} onClick={handleUploadNewVersion}>
+              Upload version
+            </Button>
+          </div>
+        }
+      >
+        <div className="jp-stack" style={{ gap: 12 }}>
+          <div className="jp-field">
+            <label htmlFor="uv-file" className="jp-field__label">Document (PDF or DOCX)</label>
+            <input
+              id="uv-file"
+              type="file"
+              accept=".pdf,.docx,.doc"
+              className="jp-input"
+              onChange={(e) => setVersionFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          <div className="jp-field">
+            <label htmlFor="uv-notes" className="jp-field__label">Change notes (optional)</label>
+            <textarea
+              id="uv-notes"
+              className="jp-input"
+              rows={3}
+              maxLength={1000}
+              placeholder="e.g. Added internship experience and updated backend project metrics"
+              value={versionNotes}
+              onChange={(e) => setVersionNotes(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(historyTarget)}
+        onClose={() => setHistoryTarget(null)}
+        title={historyTarget ? `Version history — ${historyTarget.displayName || historyTarget.fileName}` : 'Version history'}
+        description="Deleted version numbers are never reused. Restoring an earlier version preserves historical application snapshots."
+        footer={<Button variant="primary" onClick={() => setHistoryTarget(null)}>Close</Button>}
+      >
+        {historyLoading ? (
+          <Skeleton width="100%" height={120} />
+        ) : historyVersions.length === 0 ? (
+          <p style={{ fontSize: 'var(--text-support)', color: 'var(--text-muted)' }}>No versions found.</p>
+        ) : (
+          <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {historyVersions.map((v) => (
+              <li key={v.id} style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'var(--bg-secondary)', border: `1px solid ${v.primary ? 'var(--accent-primary)' : 'var(--border-subtle)'}` }}>
+                <div className="jp-row-between" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <div className="jp-row" style={{ gap: 6 }}>
+                    <Badge tone="neutral">v{v.versionNumber ?? 1}</Badge>
+                    {v.primary ? <Badge tone="accent">Primary</Badge> : null}
+                    <Badge tone={parseStatusTone(v.parseStatus)}>{v.parseStatus}</Badge>
+                  </div>
+                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{formatDate(v.uploadedAt)}</span>
+                </div>
+                <p style={{ marginTop: 6, fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>{v.fileName}</p>
+                {v.changeNotes ? (
+                  <p style={{ marginTop: 4, fontSize: '0.78rem', color: 'var(--text-primary)' }}>{v.changeNotes}</p>
+                ) : null}
+                <div className="jp-row" style={{ marginTop: 10, gap: 6, flexWrap: 'wrap' }}>
+                  <Button variant="secondary" size="sm" onClick={() => { setHistoryTarget(null); void openPreview(v); }}>Preview</Button>
+                  <Button variant="ghost" size="sm" onClick={() => void handleDownload(v)}>Download</Button>
+                  {!v.primary ? (
+                    <Button variant="ghost" size="sm" onClick={() => { setHistoryTarget(null); setPrimaryConfirmTarget(v); }}>Restore as primary</Button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(primaryConfirmTarget)}
+        onClose={() => setPrimaryConfirmTarget(null)}
+        title="Change primary resume?"
+        description="Changing your primary resume marks previous latest matches for refresh. Historical application snapshots remain unchanged."
+        footer={
+          <div className="jp-row" style={{ gap: 8 }}>
+            <Button variant="secondary" onClick={() => setPrimaryConfirmTarget(null)}>Cancel</Button>
+            <Button
+              variant="primary"
+              loading={Boolean(primaryConfirmTarget && primaryBusyId === primaryConfirmTarget.id)}
+              onClick={() => {
+                if (!primaryConfirmTarget) return;
+                const id = primaryConfirmTarget.id;
+                setPrimaryConfirmTarget(null);
+                void handleSetPrimary(id);
+              }}
+            >
+              Confirm primary
+            </Button>
+          </div>
+        }
+      >
+        <div className="jp-stack" style={{ gap: 8, fontSize: 'var(--text-support)', color: 'var(--text-secondary)' }}>
+          <p>Current primary: <strong style={{ color: 'var(--text-primary)' }}>{primaryResume?.fileName || 'None'}</strong></p>
+          <p>Proposed primary: <strong style={{ color: 'var(--text-primary)' }}>{primaryConfirmTarget?.fileName}</strong> ({primaryConfirmTarget?.parseStatus})</p>
+          {primaryConfirmTarget && primaryConfirmTarget.parseStatus !== 'PARSED' ? (
+            <p style={{ color: 'var(--accent-warning)', fontSize: 'var(--text-label)' }}>
+              Warning: This resume is not yet successfully parsed. Recommendations may degrade until parsing succeeds.
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(previewTarget)}
+        onClose={closePreview}
+        title={previewTarget?.fileName || 'Resume preview'}
+        description={previewTarget ? `${formatBytes(previewTarget.fileSizeBytes)} · ${previewTarget.contentType}` : undefined}
+        footer={
+          <div className="jp-row" style={{ gap: 8 }}>
+            {previewTarget ? (
+              <Button variant="secondary" onClick={() => void handleDownload(previewTarget)}>
+                Download
+              </Button>
+            ) : null}
+            <Button variant="primary" onClick={closePreview}>Close</Button>
+          </div>
+        }
+      >
+        {previewLoading ? (
+          <Skeleton width="100%" height={360} />
+        ) : previewTarget?.contentType === 'application/pdf' && previewUrl ? (
+          <iframe
+            title={`Preview ${previewTarget.fileName}`}
+            src={previewUrl}
+            style={{ width: '100%', height: 480, border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', background: '#fff' }}
+          />
+        ) : (
+          <p style={{ fontSize: 'var(--text-support)', color: 'var(--text-secondary)' }}>
+            Inline browser preview is supported for PDF files. Click <strong>Download</strong> to open this document locally, or view extracted sections in <strong>Analysis & ATS</strong>.
+          </p>
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(deleteTarget)}

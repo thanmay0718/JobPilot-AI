@@ -157,6 +157,10 @@ export type ResumeParseStatus = 'PENDING' | 'PARSING' | 'PARSED' | 'FAILED' | st
 
 export interface ResumeResponse {
   id: string;
+  collectionId?: string;
+  displayName?: string;
+  versionNumber?: number;
+  changeNotes?: string | null;
   fileName: string;
   contentType: string;
   fileSizeBytes: number;
@@ -603,4 +607,310 @@ export interface NotificationItem {
   body: string;
   read: boolean;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Career Analytics (Task 1.17.9)
+// ---------------------------------------------------------------------------
+
+export interface AnalyticsFilterMeta {
+  range: string;
+  fromDate: string | null;
+  toDate: string;
+  timezone: string;
+  previousFromDate: string | null;
+  previousToDate: string | null;
+  comparisonAvailable: boolean;
+  company: string | null;
+  role: string | null;
+  location: string | null;
+  employmentType: string | null;
+  workMode: string | null;
+  resumeId: string | null;
+}
+
+export interface AnalyticsTrendPoint {
+  label: string;
+  date: string;
+  value: number;
+}
+
+export interface AnalyticsKpiMetric {
+  key: string;
+  label: string;
+  currentValue: number | null;
+  previousValue: number | null;
+  absoluteDelta: number | null;
+  changeValue: number | null;
+  changeUnit: 'COUNT' | 'PERCENT' | 'PERCENTAGE_POINTS' | 'SCORE';
+  numerator: number | null;
+  denominator: number | null;
+  comparisonAvailable: boolean;
+  comparisonNote: string | null;
+  populationBasis: string;
+  explanation: string;
+  trend: AnalyticsTrendPoint[];
+}
+
+export interface AnalyticsMilestoneCount {
+  milestone: string;
+  label: string;
+  count: number;
+  denominator: number;
+  rate: number;
+  evidenceNote: string;
+}
+
+export interface AnalyticsFilterOptions {
+  companies: string[];
+  roles: string[];
+  locations: string[];
+  employmentTypes: string[];
+  workModes: string[];
+  resumes: {
+    id: string;
+    displayName: string;
+    versionNumber: number | null;
+    primary: boolean;
+    deleted: boolean;
+  }[];
+}
+
+export interface AnalyticsInsightItem {
+  id: string;
+  category: string;
+  severity: 'ACTION' | 'POSITIVE' | 'WARNING' | 'INFO';
+  title: string;
+  observation: string;
+  evidence: string;
+  timePeriod: string;
+  sampleSize: number | null;
+  suggestedAction: string;
+  targetRoute: string;
+}
+
+export interface AnalyticsOverviewResponse {
+  filters: AnalyticsFilterMeta;
+  totalSavedJobs: number;
+  totalApplicationsAllTime: number;
+  totalSubmittedInPeriod: number;
+  totalSubmittedAllTime: number;
+  upcomingFollowUps: number;
+  overdueFollowUps: number;
+  upcomingInterviews: number;
+  assessmentsPending: number;
+  offersAccepted: number;
+  offersDeclined: number;
+  undecidedOffers: number;
+  offerAcceptanceRate: number;
+  kpis: AnalyticsKpiMetric[];
+  milestones: AnalyticsMilestoneCount[];
+  topInsights: AnalyticsInsightItem[];
+  availableFilters: AnalyticsFilterOptions;
+}
+
+export interface AnalyticsTimelineBucket {
+  label: string;
+  startDate: string;
+  endDate: string;
+  currentCount: number;
+  previousCount: number;
+}
+
+export interface AnalyticsStatusCount {
+  status: string;
+  label: string;
+  count: number;
+}
+
+export interface AnalyticsOutcomeSummary {
+  rejected: number;
+  withdrawn: number;
+  offerAccepted: number;
+  offerDeclined: number;
+  pendingActive: number;
+  totalSubmitted: number;
+}
+
+export interface AnalyticsCalendarDay {
+  date: string;
+  count: number;
+  weekday: number;
+}
+
+export interface AnalyticsApplicationsResponse {
+  filters: AnalyticsFilterMeta;
+  granularity: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  totalSubmittedInPeriod: number;
+  totalSubmittedPreviousPeriod: number;
+  timeline: AnalyticsTimelineBucket[];
+  milestones: AnalyticsMilestoneCount[];
+  statusDistribution: AnalyticsStatusCount[];
+  outcomes: AnalyticsOutcomeSummary;
+  activityCalendar: AnalyticsCalendarDay[];
+  methodologyNote: string;
+}
+
+export interface AnalyticsRoundTypeBreakdown {
+  roundType: string;
+  label: string;
+  total: number;
+  scheduled: number;
+  completed: number;
+  passed: number;
+  failed: number;
+  resultPending: number;
+  cancelled: number;
+  rescheduled: number;
+  pastAwaitingUpdate: number;
+}
+
+export interface AnalyticsFeedbackSummary {
+  roundId: string;
+  applicationId: string;
+  companyName: string;
+  jobTitle: string;
+  roundType: string;
+  status: string;
+  result: string | null;
+  completedAt: string | null;
+  feedback: string;
+}
+
+export interface AnalyticsInterviewsResponse {
+  filters: AnalyticsFilterMeta;
+  totalRounds: number;
+  scheduledRounds: number;
+  completedRounds: number;
+  cancelledRounds: number;
+  rescheduledRounds: number;
+  upcomingInterviews: number;
+  assessmentsPending: number;
+  assessmentsCompleted: number;
+  pastAwaitingUpdate: number;
+  medianDaysToFirstInterview: number | null;
+  submissionToInterviewSamples: number;
+  medianDaysInterviewToOffer: number | null;
+  interviewToOfferSamples: number;
+  byRoundType: AnalyticsRoundTypeBreakdown[];
+  recentFeedback: AnalyticsFeedbackSummary[];
+  methodologyNote: string;
+}
+
+export interface AnalyticsResumePerformanceItem {
+  key: string;
+  resumeId: string | null;
+  collectionId: string | null;
+  displayName: string;
+  versionNumber: number | null;
+  primary: boolean;
+  deleted: boolean;
+  unattributed: boolean;
+  applicationsSubmitted: number;
+  shortlists: number;
+  interviewsReached: number;
+  offersReceived: number;
+  interviewRate: number;
+  offerRate: number;
+  averageMatchScore: number | null;
+  scoreSampleCount: number;
+  lowSampleWarning: boolean;
+  sampleWarningMessage: string | null;
+}
+
+export interface AnalyticsResumesResponse {
+  filters: AnalyticsFilterMeta;
+  totalVersions: number;
+  totalSubmittedInPeriod: number;
+  unattributedApplications: number;
+  versions: AnalyticsResumePerformanceItem[];
+  methodologyNote: string;
+}
+
+export interface AnalyticsSkillDemandItem {
+  skillKey: string;
+  skillName: string;
+  requiredByJobs: number;
+  preferredByJobs: number;
+  totalDistinctJobs: number;
+  matchedInJobs: number;
+  missingRequiredInJobs: number;
+  missingPreferredInJobs: number;
+  coverageRate: number;
+  companyCount: number;
+  companies: string[];
+  roles: string[];
+  jobIds: string[];
+}
+
+export interface AnalyticsSkillPriorityItem {
+  skillKey: string;
+  skillName: string;
+  priorityScore: number;
+  requiredByJobs: number;
+  preferredByJobs: number;
+  missingEvidenceJobs: number;
+  companyCount: number;
+  rationale: string;
+  companies: string[];
+  jobIds: string[];
+}
+
+export interface AnalyticsSkillsResponse {
+  filters: AnalyticsFilterMeta;
+  dataProvenance: string;
+  analyzedJobsCount: number;
+  jobsWithSkillRequirements: number;
+  overallRequiredSkillCoverage: number;
+  totalRequiredMentions: number;
+  matchedRequiredMentions: number;
+  hasResumeEvidence: boolean;
+  mostRequestedSkills: AnalyticsSkillDemandItem[];
+  mostMatchedSkills: AnalyticsSkillDemandItem[];
+  missingRequiredSkills: AnalyticsSkillDemandItem[];
+  missingPreferredSkills: AnalyticsSkillDemandItem[];
+  resumeSupportedSkills: AnalyticsSkillDemandItem[];
+  improvementPriorities: AnalyticsSkillPriorityItem[];
+  methodologyNote: string;
+}
+
+export interface AnalyticsCompanyApplicationItem {
+  applicationId: string;
+  jobId: string;
+  jobTitle: string;
+  status: string;
+  appliedAt: string | null;
+  updatedAt: string | null;
+  snapshotMatchScore: number | null;
+  snapshotResumeName: string | null;
+}
+
+export interface AnalyticsCompanyPerformanceItem {
+  companyName: string;
+  applicationsCount: number;
+  submittedCount: number;
+  shortlistsCount: number;
+  interviewsCount: number;
+  offersCount: number;
+  currentStatuses: Record<string, number>;
+  lastInteractionAt: string | null;
+  averageMatchScore: number | null;
+  scoreSampleCount: number;
+  applications: AnalyticsCompanyApplicationItem[];
+}
+
+export interface AnalyticsCompaniesResponse {
+  filters: AnalyticsFilterMeta;
+  totalCompanies: number;
+  page: number;
+  size: number;
+  totalPages: number;
+  companies: AnalyticsCompanyPerformanceItem[];
+  methodologyNote: string;
+}
+
+export interface AnalyticsInsightsResponse {
+  filters: AnalyticsFilterMeta;
+  insights: AnalyticsInsightItem[];
+  methodologyNote: string;
 }

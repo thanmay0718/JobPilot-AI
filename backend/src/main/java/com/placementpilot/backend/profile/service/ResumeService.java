@@ -5,7 +5,9 @@ import com.placementpilot.backend.common.exception.ResourceNotFoundException;
 import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.profile.dto.ResumeResponse;
 import com.placementpilot.backend.profile.entity.Resume;
+import com.placementpilot.backend.profile.entity.ResumeCollection;
 import com.placementpilot.backend.profile.entity.ResumeParseStatus;
+import com.placementpilot.backend.profile.repository.ResumeCollectionRepository;
 import com.placementpilot.backend.profile.repository.ResumeRepository;
 import com.placementpilot.backend.profile.storage.ResumeStorageService;
 import com.placementpilot.backend.profile.storage.StoredResumeObject;
@@ -35,6 +37,7 @@ public class ResumeService {
     private static final Logger log = LoggerFactory.getLogger(ResumeService.class);
 
     private final ResumeRepository resumeRepository;
+    private final ResumeCollectionRepository resumeCollectionRepository;
     private final UserRepository userRepository;
     private final ResumeStorageService resumeStorageService;
     private final ProfileCompletionService profileCompletionService;
@@ -45,6 +48,7 @@ public class ResumeService {
     @org.springframework.beans.factory.annotation.Autowired
     public ResumeService(
             ResumeRepository resumeRepository,
+            ResumeCollectionRepository resumeCollectionRepository,
             UserRepository userRepository,
             ResumeStorageService resumeStorageService,
             ProfileCompletionService profileCompletionService,
@@ -53,6 +57,7 @@ public class ResumeService {
             @Value("${app.resume.max-file-size-bytes:5242880}") long maxFileSizeBytes
     ) {
         this.resumeRepository = resumeRepository;
+        this.resumeCollectionRepository = resumeCollectionRepository;
         this.userRepository = userRepository;
         this.resumeStorageService = resumeStorageService;
         this.profileCompletionService = profileCompletionService;
@@ -69,7 +74,7 @@ public class ResumeService {
             ResumeDocumentValidator documentValidator,
             long maxFileSizeBytes
     ) {
-        this(resumeRepository, userRepository, resumeStorageService, profileCompletionService, documentValidator, null, maxFileSizeBytes);
+        this(resumeRepository, null, userRepository, resumeStorageService, profileCompletionService, documentValidator, null, maxFileSizeBytes);
     }
 
     public record ResumeDownload(ResumeResponse metadata, byte[] bytes) {
@@ -113,8 +118,23 @@ public class ResumeService {
             }
 
             User user = userRepository.getReferenceById(userId);
+            String initialDisplayName = truncateDisplayName(originalName);
+
+            ResumeCollection collection = null;
+            if (resumeCollectionRepository != null) {
+                collection = new ResumeCollection();
+                collection.setUser(user);
+                collection.setDisplayName(initialDisplayName);
+                collection.setNextVersionNumber(2);
+                collection = resumeCollectionRepository.saveAndFlush(collection);
+            }
+
             Resume resume = new Resume();
             resume.setUser(user);
+            resume.setCollection(collection);
+            resume.setDisplayName(initialDisplayName);
+            resume.setVersionNumber(1);
+            resume.setChangeNotes(null);
             resume.setFileName(originalName);
             resume.setContentType(verifiedContentType);
             resume.setFileSizeBytes(stored.fileSizeBytes());
@@ -134,18 +154,117 @@ public class ResumeService {
     }
 
     @Transactional
-    public ResumeResponse setPrimary(UUID userId, UUID resumeId) {
+    public ResumeResponse uploadVersion(UUID userId, UUID collectionId, MultipartFile file, String changeNotes) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessValidationException("Resume file must not be empty.");
+        }
+        if (file.getSize() > maxFileSizeBytes) {
+            throw new BusinessValidationException("Resume file exceeds maximum allowed size of " + maxFileSizeBytes + " bytes.");
+        }
+        String sanitizedNotes = sanitizeNotes(changeNotes);
+
+        // Lock collection row so concurrent uploads always receive strictly increasing unique version numbers.
+        ResumeCollection collection = resumeCollectionRepository.findByIdAndUserIdForUpdate(collectionId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Resume collection not found."));
+
+        String originalName = sanitizeFilename(file.getOriginalFilename());
+        String extension = extractExtension(originalName);
+        String verifiedContentType = documentValidator.validateAndDetectContentType(
+                extension, file::getInputStream, maxFileSizeBytes
+        );
+
+        StoredResumeObject stored;
+        try (InputStream contentStream = file.getInputStream()) {
+            stored = resumeStorageService.store(userId, originalName, contentStream);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to store resume binary.", ex);
+        }
+
+        try {
+            int versionNum = collection.getNextVersionNumber();
+            collection.setNextVersionNumber(versionNum + 1);
+            resumeCollectionRepository.saveAndFlush(collection);
+
+            User user = userRepository.getReferenceById(userId);
+            Resume resume = new Resume();
+            resume.setUser(user);
+            resume.setCollection(collection);
+            resume.setDisplayName(collection.getDisplayName());
+            resume.setVersionNumber(versionNum);
+            resume.setChangeNotes(sanitizedNotes);
+            resume.setFileName(originalName);
+            resume.setContentType(verifiedContentType);
+            resume.setFileSizeBytes(stored.fileSizeBytes());
+            resume.setStorageProvider(stored.storageProvider());
+            resume.setStorageKey(stored.storageKey());
+            resume.setChecksumSha256(stored.checksumSha256());
+            // Uploading a new version NEVER replaces the existing primary automatically.
+            resume.setPrimary(false);
+            resume.setParseStatus(ResumeParseStatus.PENDING);
+
+            Resume saved = resumeRepository.saveAndFlush(resume);
+            return toResponse(saved);
+        } catch (RuntimeException ex) {
+            cleanupStoredFileOnRollback(stored.storageKey());
+            throw ex;
+        }
+    }
+
+    @Transactional
+    public ResumeResponse rename(UUID userId, UUID resumeId, String displayName) {
+        if (displayName == null || displayName.isBlank()) {
+            throw new BusinessValidationException("Display name must not be blank.");
+        }
+        String trimmed = displayName.trim();
+        if (trimmed.length() > 120) {
+            throw new BusinessValidationException("Display name must not exceed 120 characters.");
+        }
+
         Resume target = resumeRepository.findByIdAndUserId(resumeId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Resume not found."));
 
+        ResumeCollection collection = target.getCollection();
+        collection.setDisplayName(trimmed);
+        resumeCollectionRepository.save(collection);
+
+        List<Resume> siblings = resumeRepository.findByCollectionIdAndUserIdOrderByVersionNumberDesc(collection.getId(), userId);
+        for (Resume r : siblings) {
+            r.setDisplayName(trimmed);
+            resumeRepository.save(r);
+        }
+        resumeRepository.flush();
+        return toResponse(target);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResumeResponse> listVersions(UUID userId, UUID resumeOrCollectionId) {
+        UUID collectionId = resumeRepository.findByIdAndUserId(resumeOrCollectionId, userId)
+                .map(r -> r.getCollection().getId())
+                .orElseGet(() -> resumeCollectionRepository.findByIdAndUserId(resumeOrCollectionId, userId)
+                        .map(ResumeCollection::getId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Resume not found.")));
+
+        return resumeRepository.findByCollectionIdAndUserIdOrderByVersionNumberDesc(collectionId, userId).stream()
+                .map(ResumeService::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public ResumeResponse setPrimary(UUID userId, UUID resumeId) {
+        // Lock all resumes for this user to serialize concurrent primary selection deterministically.
+        List<Resume> owned = resumeRepository.findAllByUserIdForUpdate(userId);
+        Resume target = owned.stream()
+                .filter(r -> r.getId().equals(resumeId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Resume not found."));
+
         if (!target.isPrimary()) {
-            UUID targetId = target.getId();
-            resumeRepository.findByUserIdAndPrimaryTrue(userId).ifPresent(existing -> {
-                if (!existing.getId().equals(targetId)) {
+            for (Resume existing : owned) {
+                if (existing.isPrimary() && !existing.getId().equals(target.getId())) {
                     existing.setPrimary(false);
                     resumeRepository.save(existing);
                 }
-            });
+            }
             target.setPrimary(true);
             target = resumeRepository.saveAndFlush(target);
             if (jobMatchRepository != null) {
@@ -213,9 +332,29 @@ public class ResumeService {
         return filename.substring(idx + 1).toLowerCase(Locale.ROOT);
     }
 
+    private static String truncateDisplayName(String filename) {
+        String trimmed = filename.trim();
+        return trimmed.length() <= 120 ? trimmed : trimmed.substring(0, 120);
+    }
+
+    private static String sanitizeNotes(String notes) {
+        if (notes == null || notes.isBlank()) {
+            return null;
+        }
+        String trimmed = notes.trim();
+        if (trimmed.length() > 1000) {
+            throw new BusinessValidationException("Change notes must not exceed 1000 characters.");
+        }
+        return trimmed;
+    }
+
     private static ResumeResponse toResponse(Resume r) {
         return new ResumeResponse(
                 r.getId(),
+                r.getCollection() != null ? r.getCollection().getId() : r.getId(),
+                r.getDisplayName() != null ? r.getDisplayName() : r.getFileName(),
+                r.getVersionNumber() != null ? r.getVersionNumber() : 1,
+                r.getChangeNotes(),
                 r.getFileName(),
                 r.getContentType(),
                 r.getFileSizeBytes(),

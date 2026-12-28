@@ -33,6 +33,19 @@ public class Resume extends BaseAuditEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "collection_id", nullable = false)
+    private ResumeCollection collection;
+
+    @Column(name = "display_name", nullable = false, length = 120)
+    private String displayName;
+
+    @Column(name = "version_number", nullable = false)
+    private Integer versionNumber = 1;
+
+    @Column(name = "change_notes", length = 1000)
+    private String changeNotes;
+
     @Column(name = "file_name", nullable = false, length = 255)
     private String fileName;
 

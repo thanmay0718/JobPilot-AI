@@ -48,7 +48,7 @@ export function ApplicationPicker({
     setError(null);
     try {
       const res = await applicationsApi.list({
-        company: debouncedQuery || undefined,
+        q: debouncedQuery || undefined,
         page,
         size: 10,
         sort: 'updatedAt,desc',
@@ -79,8 +79,8 @@ export function ApplicationPicker({
       <input
         id={`${id}-search`}
         className="jp-input"
-        placeholder="Search by company name..."
-        aria-label={`Search ${label.toLowerCase()} by company`}
+        placeholder="Search by company, job title, or reference..."
+        aria-label={`Search ${label.toLowerCase()} by company, job title, or reference`}
         value={query}
         disabled={disabled}
         onChange={(e) => setQuery(e.target.value)}

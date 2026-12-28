@@ -141,8 +141,27 @@ public class ApplicationTrackingService {
             com.placementpilot.backend.job.entity.JobEmploymentType employmentType,
             com.placementpilot.backend.job.entity.WorkMode workMode,
             Boolean hasUpcomingInterviews,
-            Boolean hasPendingFollowUp
+            Boolean hasPendingFollowUp,
+            String q
     ) {
+        public ApplicationFilterCriteria(
+                ApplicationStatus status,
+                String company,
+                String jobTitle,
+                String location,
+                Instant appliedFrom,
+                Instant appliedTo,
+                java.math.BigDecimal minMatchScore,
+                java.math.BigDecimal maxMatchScore,
+                UUID resumeId,
+                com.placementpilot.backend.job.entity.JobEmploymentType employmentType,
+                com.placementpilot.backend.job.entity.WorkMode workMode,
+                Boolean hasUpcomingInterviews,
+                Boolean hasPendingFollowUp
+        ) {
+            this(status, company, jobTitle, location, appliedFrom, appliedTo, minMatchScore, maxMatchScore,
+                    resumeId, employmentType, workMode, hasUpcomingInterviews, hasPendingFollowUp, null);
+        }
     }
 
     @Transactional
@@ -192,6 +211,7 @@ public class ApplicationTrackingService {
         validateTextLength(filter.company(), "company");
         validateTextLength(filter.jobTitle(), "jobTitle");
         validateTextLength(filter.location(), "location");
+        validateTextLength(filter.q(), "q");
         if (filter.appliedFrom() != null && filter.appliedTo() != null
                 && filter.appliedFrom().isAfter(filter.appliedTo())) {
             throw new BusinessValidationException("appliedFrom must not be after appliedTo.");
@@ -210,6 +230,14 @@ public class ApplicationTrackingService {
             preds.add(cb.equal(root.get("user").get("id"), userId));
             if (filter.status() != null) {
                 preds.add(cb.equal(root.get("status"), filter.status()));
+            }
+            if (filter.q() != null && !filter.q().isBlank()) {
+                String pattern = "%" + filter.q().trim().toLowerCase() + "%";
+                preds.add(cb.or(
+                        cb.like(cb.lower(cb.coalesce(root.get("snapshotCompanyName"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("snapshotJobTitle"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("referenceNumber"), "")), pattern)
+                ));
             }
             if (filter.company() != null && !filter.company().isBlank()) {
                 preds.add(cb.like(cb.lower(root.get("snapshotCompanyName")),

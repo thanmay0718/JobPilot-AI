@@ -51,6 +51,8 @@ import com.placementpilot.backend.profile.entity.ResumeParseStatus;
 import com.placementpilot.backend.profile.entity.ResumeStorageProvider;
 import com.placementpilot.backend.profile.entity.UserProfile;
 import com.placementpilot.backend.profile.repository.ResumeParseResultRepository;
+import com.placementpilot.backend.profile.entity.ResumeCollection;
+import com.placementpilot.backend.profile.repository.ResumeCollectionRepository;
 import com.placementpilot.backend.profile.repository.ResumeRepository;
 import com.placementpilot.backend.profile.repository.UserProfileRepository;
 import com.placementpilot.backend.skill.entity.JobPreference;
@@ -114,6 +116,7 @@ class EndToEndAutomationPipelineIntegrationTest {
     @Autowired private PreferredLocationRepository preferredLocationRepository;
     @Autowired private NotificationPreferenceRepository notificationPreferenceRepository;
     @Autowired private ResumeRepository resumeRepository;
+    @Autowired private ResumeCollectionRepository resumeCollectionRepository;
     @Autowired private ResumeParseResultRepository resumeParseResultRepository;
     @Autowired private CompanyRepository companyRepository;
     @Autowired private CompanySourceRepository companySourceRepository;
@@ -378,8 +381,17 @@ class EndToEndAutomationPipelineIntegrationTest {
         np.setMinMatchScore((short) 75);
         notificationPreferenceRepository.saveAndFlush(np);
 
+        ResumeCollection rc = new ResumeCollection();
+        rc.setUser(u);
+        rc.setDisplayName("synthetic_resume.pdf");
+        rc.setNextVersionNumber(2);
+        rc = resumeCollectionRepository.saveAndFlush(rc);
+
         Resume r = new Resume();
         r.setUser(u);
+        r.setCollection(rc);
+        r.setDisplayName("synthetic_resume.pdf");
+        r.setVersionNumber(1);
         r.setFileName("synthetic_resume.pdf");
         r.setContentType("application/pdf");
         r.setFileSizeBytes(2048L);

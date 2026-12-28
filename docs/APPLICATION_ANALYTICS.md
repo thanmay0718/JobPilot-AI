@@ -28,3 +28,4 @@
 - Conversion rates query `application_events` (`countDistinctSubmittedApplicationsEverReached`) with `applied_at IS NOT NULL`, so later rejections preserve earlier milestones **without** inferring skipped stages (e.g., a direct offer without an interview does not count toward `applicationToInterviewRate`).
 - `totalSubmitted` is consistently defined as `applied_at IS NOT NULL` across all numerators and denominators.
 - Empty datasets return `0.00` for all rates without throwing arithmetic exceptions.
+- Task 1.17.9 fixed `upcomingInterviews` to use a lightweight `COUNT` query instead of loading full entity rows, and added the full Career Analytics suite under `/api/v1/analytics/*` (see [CAREER_ANALYTICS.md](CAREER_ANALYTICS.md) and [ANALYTICS_METRICS.md](ANALYTICS_METRICS.md)).

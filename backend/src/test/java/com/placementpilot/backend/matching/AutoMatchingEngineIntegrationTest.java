@@ -39,6 +39,8 @@ import com.placementpilot.backend.profile.entity.ResumeParseStatus;
 import com.placementpilot.backend.profile.entity.ResumeStorageProvider;
 import com.placementpilot.backend.profile.entity.UserProfile;
 import com.placementpilot.backend.profile.repository.ResumeParseResultRepository;
+import com.placementpilot.backend.profile.entity.ResumeCollection;
+import com.placementpilot.backend.profile.repository.ResumeCollectionRepository;
 import com.placementpilot.backend.profile.repository.ResumeRepository;
 import com.placementpilot.backend.profile.repository.UserProfileRepository;
 import com.placementpilot.backend.skill.entity.JobPreference;
@@ -102,6 +104,8 @@ class AutoMatchingEngineIntegrationTest {
     private PreferredLocationRepository preferredLocationRepository;
     @Autowired
     private ResumeRepository resumeRepository;
+    @Autowired
+    private ResumeCollectionRepository resumeCollectionRepository;
     @Autowired
     private ResumeParseResultRepository resumeParseResultRepository;
     @Autowired
@@ -365,8 +369,17 @@ class AutoMatchingEngineIntegrationTest {
 
     private User createActiveCandidateWithParsedResume(String prefix) {
         User user = createActiveCandidateWithoutResume(prefix);
+        ResumeCollection rc = new ResumeCollection();
+        rc.setUser(user);
+        rc.setDisplayName("resume.pdf");
+        rc.setNextVersionNumber(2);
+        rc = resumeCollectionRepository.saveAndFlush(rc);
+
         Resume resume = new Resume();
         resume.setUser(user);
+        resume.setCollection(rc);
+        resume.setDisplayName("resume.pdf");
+        resume.setVersionNumber(1);
         resume.setFileName("resume.pdf");
         resume.setContentType("application/pdf");
         resume.setFileSizeBytes(1024L);
@@ -396,8 +409,17 @@ class AutoMatchingEngineIntegrationTest {
 
     private User createActiveCandidateWithUnparsedResume(String prefix) {
         User user = createActiveCandidateWithoutResume(prefix);
+        ResumeCollection rc = new ResumeCollection();
+        rc.setUser(user);
+        rc.setDisplayName("resume.pdf");
+        rc.setNextVersionNumber(2);
+        rc = resumeCollectionRepository.saveAndFlush(rc);
+
         Resume resume = new Resume();
         resume.setUser(user);
+        resume.setCollection(rc);
+        resume.setDisplayName("resume.pdf");
+        resume.setVersionNumber(1);
         resume.setFileName("resume.pdf");
         resume.setContentType("application/pdf");
         resume.setFileSizeBytes(1024L);

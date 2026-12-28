@@ -62,6 +62,17 @@ public interface JobMatchRepository extends JpaRepository<JobMatch, UUID>, JpaSp
 
     List<JobMatch> findByUserIdAndJobIdOrderByGeneratedAtDesc(UUID userId, UUID jobId);
 
+    @Query("""
+            SELECT m
+              FROM JobMatch m
+              JOIN FETCH m.job j
+              JOIN FETCH j.company c
+             WHERE m.user.id = :userId
+               AND m.latest = true
+             ORDER BY m.generatedAt DESC
+            """)
+    List<JobMatch> findAllLatestWithJobAndCompanyByUserId(@Param("userId") UUID userId);
+
     Page<JobMatch> findByLatestTrueAndStaleTrue(Pageable pageable);
 
     Page<JobMatch> findByLatestTrueAndStaleFalseAndQualificationStatusAndGeneratedAtGreaterThanEqualOrderByGeneratedAtAsc(

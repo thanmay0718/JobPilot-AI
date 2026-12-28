@@ -153,6 +153,30 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return (await response.json()) as T;
 }
 
+export async function apiRequestBlob(path: string, _retried = false): Promise<Blob> {
+  const url = `${API_BASE_URL}${path}`;
+  const headers = new Headers();
+  const requestGen = bridge ? bridge.getGeneration() : -1;
+  if (bridge) {
+    const token = bridge.getAccessToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+  }
+  const response = await fetch(url, { method: 'GET', headers });
+  if (response.status === 401 && !_retried && bridge) {
+    if (bridge.getGeneration() !== requestGen) {
+      throw new ApiError(401, 'Your session changed. Please try again.');
+    }
+    const refreshed = await runSingleFlightRefresh(requestGen);
+    if (refreshed && bridge.getGeneration() === requestGen) {
+      return apiRequestBlob(path, true);
+    }
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, 'Document could not be downloaded.');
+  }
+  return response.blob();
+}
+
 export async function rawRefreshToken(refreshToken: string): Promise<AuthResponse> {
   return apiRequest<AuthResponse>('/api/v1/auth/refresh', {
     method: 'POST',

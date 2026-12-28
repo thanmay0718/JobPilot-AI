@@ -27,6 +27,12 @@ public interface ApplicationInterviewRoundRepository extends JpaRepository<Appli
 
     long countByApplicationUserIdAndStatusIn(UUID userId, Collection<InterviewRoundStatus> statuses);
 
+    long countByApplicationUserIdAndStatusInAndScheduledAtGreaterThanEqual(
+            UUID userId,
+            Collection<InterviewRoundStatus> statuses,
+            Instant from
+    );
+
     long countByApplicationUserIdAndRoundTypeInAndStatusIn(
             UUID userId,
             Collection<InterviewRoundType> roundTypes,

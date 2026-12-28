@@ -1,0 +1,581 @@
+/* Career Analytics Workspace — Black-first Apple-inspired visual system */
+
+.jp-analytics {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.jp-analytics__hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.jp-analytics__title {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.jp-analytics__subtitle {
+  margin: 6px 0 0;
+  font-size: var(--text-support);
+  color: var(--text-secondary);
+  max-width: 68ch;
+  line-height: 1.5;
+}
+
+.jp-analytics__tz-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Segmented Tabs */
+.jp-analytics__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #141414;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.jp-analytics__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.jp-analytics__tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 180ms ease, color 180ms ease, transform 160ms ease;
+}
+
+.jp-analytics__tab:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.jp-analytics__tab[data-active='true'] {
+  color: #ffffff;
+  background: #1c1c1e;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* Filter Bar */
+.jp-analytics__filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(20, 20, 20, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.jp-analytics__filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jp-analytics__range-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #0b0b0c;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.jp-analytics__range-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.jp-analytics__range-btn[data-active='true'] {
+  background: rgba(10, 132, 255, 0.18);
+  color: #6ab6ff;
+}
+
+.jp-analytics__filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.jp-analytics__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jp-analytics__field label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.jp-analytics__input,
+.jp-analytics__select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: #0c0c0d;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  outline: none;
+}
+
+.jp-analytics__input:focus,
+.jp-analytics__select:focus {
+  border-color: #0a84ff;
+  box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.22);
+}
+
+/* KPI Grid */
+.jp-analytics__kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.jp-analytics__kpi-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #171719 0%, #111113 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+  transition: border-color 180ms ease;
+}
+
+.jp-analytics__kpi-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.jp-analytics__kpi-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.jp-analytics__kpi-value {
+  font-size: clamp(1.55rem, 2.2vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.jp-analytics__kpi-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.jp-analytics__delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.7rem;
+}
+
+.jp-analytics__delta[data-tone='positive'] {
+  color: #30d158;
+  background: rgba(48, 209, 88, 0.14);
+}
+
+.jp-analytics__delta[data-tone='negative'] {
+  color: #ff453a;
+  background: rgba(255, 69, 58, 0.14);
+}
+
+.jp-analytics__delta[data-tone='neutral'] {
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Panels & Two-Column Grid */
+.jp-analytics__grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.jp-analytics__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 18px;
+  background: #141414;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  min-width: 0;
+}
+
+.jp-analytics__panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jp-analytics__panel-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.jp-analytics__panel-desc {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+/* Milestones */
+.jp-analytics__bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jp-analytics__bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.jp-analytics__bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.jp-analytics__bar-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.jp-analytics__bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Timeline SVG */
+.jp-analytics__chart-wrap {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.jp-analytics__chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.jp-analytics__tooltip {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #1c1c1e;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.76rem;
+  color: var(--text-primary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Donut Layout */
+.jp-analytics__donut-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+
+.jp-analytics__legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 180px;
+}
+
+.jp-analytics__legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.jp-analytics__swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+/* Calendar Heatmap */
+.jp-analytics__heatmap {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 13px);
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.jp-analytics__heat-cell {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.05);
+  transition: transform 120ms ease, outline 120ms ease;
+}
+
+.jp-analytics__heat-cell[data-level='1'] { background: rgba(10, 132, 255, 0.28); }
+.jp-analytics__heat-cell[data-level='2'] { background: rgba(10, 132, 255, 0.5); }
+.jp-analytics__heat-cell[data-level='3'] { background: rgba(10, 132, 255, 0.75); }
+.jp-analytics__heat-cell[data-level='4'] { background: #0a84ff; }
+
+.jp-analytics__heat-cell:hover,
+.jp-analytics__heat-cell:focus-visible {
+  transform: scale(1.22);
+  outline: 1.5px solid #ffffff;
+  outline-offset: 1px;
+}
+
+/* Tables */
+.jp-analytics__table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.jp-analytics__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.jp-analytics__table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+}
+
+.jp-analytics__table td {
+  padding: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  vertical-align: top;
+}
+
+.jp-analytics__table tr:last-child td {
+  border-bottom: none;
+}
+
+/* Insights Cards */
+.jp-analytics__insights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.jp-analytics__insight-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 16px;
+  background: #141414;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.jp-analytics__insight-card[data-severity='ACTION'] {
+  border-color: rgba(10, 132, 255, 0.35);
+}
+
+.jp-analytics__insight-card[data-severity='WARNING'] {
+  border-color: rgba(255, 159, 10, 0.35);
+}
+
+.jp-analytics__insight-card[data-severity='POSITIVE'] {
+  border-color: rgba(48, 209, 88, 0.35);
+}
+
+.jp-analytics__warning-banner {
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: rgba(255, 159, 10, 0.1);
+  border: 1px solid rgba(255, 159, 10, 0.25);
+  font-size: 0.75rem;
+  color: #ffd089;
+  line-height: 1.45;
+}
+
+.jp-analytics__methodology {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.jp-analytics__skeleton {
+  height: 112px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #141414 25%, #1c1c1e 50%, #141414 75%);
+  background-size: 200% 100%;
+  animation: jp-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes jp-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.jp-analytics__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.jp-analytics__compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.jp-analytics__compare-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: #1c1c1e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 1080px) {
+  .jp-analytics__kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jp-analytics__grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .jp-analytics__kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .jp-analytics__panel {
+    padding: 16px;
+  }
+  .jp-analytics__filters {
+    padding: 12px;
+  }
+  .jp-analytics__kpi-card {
+    padding: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jp-analytics__bar-fill,
+  .jp-analytics__tab,
+  .jp-analytics__range-btn,
+  .jp-analytics__heat-cell,
+  .jp-analytics__skeleton {
+    transition: none;
+    animation: none;
+  }
+}

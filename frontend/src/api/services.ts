@@ -1,4 +1,4 @@
-import { apiRequest, type PageResponse } from './client';
+import { apiRequest, apiRequestBlob, type PageResponse } from './client';
 import type {
   ApplicationEventItem,
   ApplicationItem,
@@ -105,6 +105,20 @@ export const resumeApi = {
     }),
   getParsed: (id: string) => apiRequest<ResumeParseResponse>(`/api/v1/profile/resume/${id}/parsed`),
   setPrimary: (id: string) => apiRequest<ResumeResponse>(`/api/v1/profile/resume/${id}/primary`, { method: 'PUT' }),
+  rename: (id: string, displayName: string) =>
+    apiRequest<ResumeResponse>(`/api/v1/profile/resume/${id}/rename`, { method: 'PATCH', body: { displayName } }),
+  uploadVersion: (collectionId: string, file: File, changeNotes?: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const qs = changeNotes?.trim() ? `?changeNotes=${encodeURIComponent(changeNotes.trim())}` : '';
+    return apiRequest<ResumeResponse>(`/api/v1/profile/resume/${collectionId}/versions${qs}`, {
+      method: 'POST',
+      formData,
+      timeoutMs: 60000,
+    });
+  },
+  listVersions: (id: string) => apiRequest<ResumeResponse[]>(`/api/v1/profile/resume/${id}/versions`),
+  downloadBlob: (id: string) => apiRequestBlob(`/api/v1/profile/resume/${id}/download`),
   remove: (id: string) => apiRequest<void>(`/api/v1/profile/resume/${id}`, { method: 'DELETE' }),
 };
 
@@ -156,6 +170,7 @@ export const matchesApi = {
 };
 
 export interface ApplicationSearchParams {
+  q?: string;
   status?: ApplicationStatus | '';
   company?: string;
   jobTitle?: string;
@@ -179,6 +194,7 @@ export const applicationsApi = {
     apiRequest<PageResponse<ApplicationItem>>(`/api/v1/applications?size=${size}&sort=updatedAt,desc`),
   list: (params: ApplicationSearchParams = {}) => {
     const qs = new URLSearchParams();
+    if (params.q?.trim()) qs.set('q', params.q.trim());
     if (params.status) qs.set('status', params.status);
     if (params.company?.trim()) qs.set('company', params.company.trim());
     if (params.jobTitle?.trim()) qs.set('jobTitle', params.jobTitle.trim());
@@ -298,4 +314,21 @@ export const notificationsApi = {
   unreadCount: () => apiRequest<{ unreadCount: number }>('/api/v1/notifications/unread-count'),
   markRead: (id: string) => apiRequest<NotificationItem>(`/api/v1/notifications/${id}/read`, { method: 'PATCH' }),
   markAllRead: () => apiRequest<{ updatedCount: number }>('/api/v1/notifications/read-all', { method: 'PATCH' }),
+};
+
+export const analyticsApi = {
+  overview: (queryString: string) =>
+    apiRequest<import('./models').AnalyticsOverviewResponse>(`/api/v1/analytics/overview?${queryString}`),
+  applications: (queryString: string) =>
+    apiRequest<import('./models').AnalyticsApplicationsResponse>(`/api/v1/analytics/applications?${queryString}`),
+  interviews: (queryString: string) =>
+    apiRequest<import('./models').AnalyticsInterviewsResponse>(`/api/v1/analytics/interviews?${queryString}`),
+  resumes: (queryString: string) =>
+    apiRequest<import('./models').AnalyticsResumesResponse>(`/api/v1/analytics/resumes?${queryString}`),
+  skills: (queryString: string) =>
+    apiRequest<import('./models').AnalyticsSkillsResponse>(`/api/v1/analytics/skills?${queryString}`),
+  companies: (queryString: string) =>
+    apiRequest<import('./models').AnalyticsCompaniesResponse>(`/api/v1/analytics/companies?${queryString}`),
+  insights: (queryString: string) =>
+    apiRequest<import('./models').AnalyticsInsightsResponse>(`/api/v1/analytics/insights?${queryString}`),
 };

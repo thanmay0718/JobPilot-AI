@@ -62,6 +62,8 @@ import com.placementpilot.backend.profile.entity.UserProfile;
 import com.placementpilot.backend.profile.entity.WorkExperience;
 import com.placementpilot.backend.profile.repository.EducationRepository;
 import com.placementpilot.backend.profile.repository.ProjectRepository;
+import com.placementpilot.backend.profile.entity.ResumeCollection;
+import com.placementpilot.backend.profile.repository.ResumeCollectionRepository;
 import com.placementpilot.backend.profile.repository.ResumeRepository;
 import com.placementpilot.backend.profile.repository.UserProfileRepository;
 import com.placementpilot.backend.profile.repository.WorkExperienceRepository;
@@ -119,6 +121,7 @@ class SchemaPersistenceAndConstraintTest {
     @Autowired private WorkExperienceRepository workExperienceRepository;
     @Autowired private ProjectRepository projectRepository;
     @Autowired private ResumeRepository resumeRepository;
+    @Autowired private ResumeCollectionRepository resumeCollectionRepository;
     @Autowired private SkillRepository skillRepository;
     @Autowired private UserSkillRepository userSkillRepository;
     @Autowired private JobPreferenceRepository jobPreferenceRepository;
@@ -195,8 +198,17 @@ class SchemaPersistenceAndConstraintTest {
         project.setTitle("Distributed Job Crawler");
         projectRepository.saveAndFlush(project);
 
+        ResumeCollection rc = new ResumeCollection();
+        rc.setUser(user);
+        rc.setDisplayName("resume.pdf");
+        rc.setNextVersionNumber(2);
+        rc = resumeCollectionRepository.saveAndFlush(rc);
+
         Resume resume = new Resume();
         resume.setUser(user);
+        resume.setCollection(rc);
+        resume.setDisplayName("resume.pdf");
+        resume.setVersionNumber(1);
         resume.setFileName("resume.pdf");
         resume.setContentType("application/pdf");
         resume.setFileSizeBytes(102400L);
@@ -424,8 +436,17 @@ class SchemaPersistenceAndConstraintTest {
     @Test
     void rejectsCheckConstraintAndForeignKeyViolations() {
         User user = createAndSaveUser("chk-test@example.com");
+        ResumeCollection badRc = new ResumeCollection();
+        badRc.setUser(user);
+        badRc.setDisplayName("empty.pdf");
+        badRc.setNextVersionNumber(2);
+        badRc = resumeCollectionRepository.saveAndFlush(badRc);
+
         Resume invalidResume = new Resume();
         invalidResume.setUser(user);
+        invalidResume.setCollection(badRc);
+        invalidResume.setDisplayName("empty.pdf");
+        invalidResume.setVersionNumber(1);
         invalidResume.setFileName("empty.pdf");
         invalidResume.setContentType("application/pdf");
         invalidResume.setFileSizeBytes(0L);

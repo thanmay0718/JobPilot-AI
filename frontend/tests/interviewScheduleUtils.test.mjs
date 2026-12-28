@@ -5,6 +5,7 @@ import {
   detectScheduleConflicts,
   formatDateKeyInTimezone,
   isoToDateTimeLocalInput,
+  resolveZonedDateTimeInput,
   zonedDateTimeInputToUtcIso,
 } from '../src/features/interviews/interviewScheduleUtils.ts';
 
@@ -52,6 +53,18 @@ test('resolves DST transitions accurately and rejects nonexistent gap times in A
 
   // Invalid timezone rejected instead of silently falling back
   assert.equal(zonedDateTimeInputToUtcIso('2026-12-28T10:00', 'Invalid/Zone'), null);
+  assert.equal(resolveZonedDateTimeInput('2026-12-28T10:00', 'Invalid/Zone').status, 'INVALID_TIMEZONE');
+
+  // Ambiguous DST fall-back overlap: 2026-11-01 01:30 America/New_York occurs TWICE
+  const ambiguous = resolveZonedDateTimeInput('2026-11-01T01:30', 'America/New_York');
+  assert.equal(ambiguous.status, 'AMBIGUOUS');
+  assert.equal(ambiguous.utcIso, null);
+  assert.deepEqual(
+    ambiguous.candidates.map((c) => c.utcIso),
+    ['2026-11-01T05:30:00.000Z', '2026-11-01T06:30:00.000Z']
+  );
+  // Nonexistent gap reports NONEXISTENT status
+  assert.equal(resolveZonedDateTimeInput('2026-03-08T02:30', 'America/New_York').status, 'NONEXISTENT');
 });
 
 test('formats calendar date keys across Asia/Kolkata, UTC, and leap years', () => {

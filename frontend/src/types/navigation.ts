@@ -27,7 +27,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
   { id: 'applications', label: 'Applications', group: 'Career', implemented: true },
   { id: 'interviews', label: 'Interviews', group: 'Career', implemented: true },
   { id: 'resumes', label: 'Resumes', group: 'Career', implemented: true },
-  { id: 'analytics', label: 'Analytics', group: 'Career', implemented: false },
+  { id: 'analytics', label: 'Analytics', group: 'Career', implemented: true },
   { id: 'companies', label: 'Companies', group: 'Career', implemented: false },
   { id: 'notifications', label: 'Notifications', group: 'System', implemented: false },
   { id: 'settings', label: 'Settings', group: 'System', implemented: false },

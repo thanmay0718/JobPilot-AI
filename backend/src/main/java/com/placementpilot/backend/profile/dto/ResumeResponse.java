@@ -11,6 +11,10 @@ import java.util.UUID;
  */
 public record ResumeResponse(
         UUID id,
+        UUID collectionId,
+        String displayName,
+        Integer versionNumber,
+        String changeNotes,
         String fileName,
         String contentType,
         Long fileSizeBytes,

@@ -44,7 +44,7 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 - `/api/v1/profile/projects` (`GET`, `POST`, `PUT /{id}`, `DELETE /{id}`)
 - `/api/v1/profile/skills` (`GET`, `POST`, `DELETE /{id}`)
 - `/api/v1/profile/preferences` (`GET`, `PUT`)
-- `/api/v1/profile/resume` (`GET`, `POST` multipart upload, `PUT /{id}/primary`, `GET /{id}/download`, `DELETE /{id}`, `POST /{id}/parse`, `GET /{id}/parsed`)
+- `/api/v1/profile/resume` (`GET`, `POST` multipart upload, `PATCH /{id}/rename`, `POST /{collectionId}/versions` multipart, `GET /{id}/versions`, `PUT /{id}/primary`, `GET /{id}/download`, `DELETE /{id}`, `POST /{id}/parse`, `GET /{id}/parsed`)
 
 ## 4. Job Discovery (`/api/v1/jobs`, Bearer)
 | Method | Path | Query Params | Purpose |
@@ -75,7 +75,7 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/v1/applications` | Create tracked application (never submits externally) |
-| `GET` | `/api/v1/applications` | Search/filter/sort (`status`, `company`, `jobTitle`, `location`, `appliedFrom`, `appliedTo`, `minMatchScore`, `maxMatchScore`, `resumeId`, `employmentType`, `workMode`, `hasUpcomingInterviews`, `hasPendingFollowUp`, `page`, `size` ≤ 100, `sort` whitelist: `appliedAt`, `updatedAt`, `company`, `snapshotCompanyName`, `matchScore`, `snapshotMatchScore`, `jobTitle`, `snapshotJobTitle`) |
+| `GET` | `/api/v1/applications` | Search/filter/sort (`q` [OR across company/title/ref], `status`, `company`, `jobTitle`, `location`, `appliedFrom`, `appliedTo`, `minMatchScore`, `maxMatchScore`, `resumeId`, `employmentType`, `workMode`, `hasUpcomingInterviews`, `hasPendingFollowUp`, `page`, `size` ≤ 100, `sort` whitelist: `appliedAt`, `updatedAt`, `company`, `snapshotCompanyName`, `matchScore`, `snapshotMatchScore`, `jobTitle`, `snapshotJobTitle`) |
 | `GET` | `/api/v1/applications/statistics` | User-scoped funnel & conversion analytics (incl. `upcomingFollowUps`) |
 | `GET` | `/api/v1/applications/upcoming-interviews` | Upcoming scheduled/rescheduled rounds |
 | `GET` | `/api/v1/applications/interviews` | All owned interview and assessment rounds |
@@ -103,7 +103,19 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | `PATCH` | `/api/v1/notifications/{notificationId}/read` | Mark alert read (idempotent) |
 | `PATCH` | `/api/v1/notifications/read-all` | Mark all alerts read (idempotent) |
 
-## 9. Dashboard, Health & Admin
+## 9. Career Analytics (`/api/v1/analytics`, Bearer)
+Read-only, strictly user-scoped Career Analytics endpoints added in **Task 1.17.9**:
+- `GET /api/v1/analytics/overview` — KPIs, deltas, sparklines, milestones, top insights, filter options
+- `GET /api/v1/analytics/applications` — Timeline (`DAILY`/`WEEKLY`/`MONTHLY`), milestones, status distribution, outcomes, 26-week calendar
+- `GET /api/v1/analytics/interviews` — Round counts, 9-enum breakdown, median stage timings, recent feedback
+- `GET /api/v1/analytics/resumes` — Historical resume version performance with deleted retention & sample-size warnings
+- `GET /api/v1/analytics/skills` — Deduplicated skill demand, coverage, missing required/preferred gaps, priority scores
+- `GET /api/v1/analytics/companies` — Personal company application history with search, sorting, pagination, and drill-down
+- `GET /api/v1/analytics/insights` — Deterministic personalized career insights
+
+Shared query parameters: `range` (`7d`, `30d`, `90d`, `6m`, `this_year`, `all_time`, `custom`), `from`, `to`, `company`, `role`, `location`, `employmentType`, `workMode`, `resumeId`.
+
+## 10. Dashboard, Health & Admin
 - Authenticated dashboard aggregate: `GET /api/v1/dashboard/summary` (returns `eligibleOpportunities`, `qualifiedMatches`, `unreadNotifications`, `applicationStats`, `onboardingStatus`)
 - Public health: `GET /api/v1/health`, `GET /actuator/health`
 - Admin (`ROLE_ADMIN` required): `/api/v1/admin/companies`, `/api/v1/admin/company-sources`, `/api/v1/admin/job-sources`, `/api/v1/admin/jobs`, `/api/v1/admin/discovery/**`

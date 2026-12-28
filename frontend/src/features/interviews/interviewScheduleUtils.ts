@@ -146,21 +146,26 @@ export function isoToDateTimeLocalInput(iso: string | null | undefined, timeZone
   }
 }
 
+export type ZonedTimeResolution =
+  | { status: 'VALID'; utcIso: string; candidates: { utcIso: string; offsetLabel: string }[] }
+  | { status: 'AMBIGUOUS'; utcIso: null; candidates: { utcIso: string; offsetLabel: string }[] }
+  | { status: 'NONEXISTENT' | 'INVALID_TIMEZONE' | 'INVALID_INPUT'; utcIso: null; candidates: [] };
+
 /**
- * Convert a `YYYY-MM-DDTHH:mm` string interpreted in the specified IANA timezone to a UTC ISO instant.
- * Uses two-pass fixed-point offset resolution and verifies round-trip equality so:
- *  - DST spring-forward transitions (e.g. 2026-03-08 03:30 America/New_York -> 07:30Z) resolve accurately.
- *  - DST fall-back transitions (e.g. 2026-11-01 03:30 America/New_York -> 08:30Z) resolve accurately.
- *  - Nonexistent DST gap times (e.g. 2026-03-08 02:30 America/New_York) return null instead of shifting silently.
+ * Resolves a local `YYYY-MM-DDTHH:mm` wall-clock string inside an IANA timezone.
+ * Distinguishes VALID, AMBIGUOUS (DST fall-back overlap returning both UTC instants),
+ * NONEXISTENT (DST spring-forward gap), INVALID_TIMEZONE, and INVALID_INPUT.
  */
-export function zonedDateTimeInputToUtcIso(localInput: string, timeZone: string): string | null {
-  if (!localInput || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localInput)) return null;
+export function resolveZonedDateTimeInput(localInput: string, timeZone: string): ZonedTimeResolution {
+  if (!localInput || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localInput)) {
+    return { status: 'INVALID_INPUT', utcIso: null, candidates: [] };
+  }
   const [datePart, timePart] = localInput.split('T');
   const [year, month, day] = datePart!.split('-').map(Number);
   const [hour, minute] = timePart!.split(':').map(Number);
-  if (!year || !month || !day || hour == null || minute == null) return null;
-
-  const naiveUtc = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  if (!year || !month || !day || hour == null || minute == null) {
+    return { status: 'INVALID_INPUT', utcIso: null, candidates: [] };
+  }
 
   let dtf: Intl.DateTimeFormat;
   try {
@@ -175,7 +180,7 @@ export function zonedDateTimeInputToUtcIso(localInput: string, timeZone: string)
       hour12: false,
     });
   } catch {
-    return null; // Reject invalid IANA timezone instead of silently falling back to browser timezone.
+    return { status: 'INVALID_TIMEZONE', utcIso: null, candidates: [] };
   }
 
   const getOffsetMs = (utcMs: number): number => {
@@ -186,21 +191,51 @@ export function zonedDateTimeInputToUtcIso(localInput: string, timeZone: string)
     return asIfUtc - utcMs;
   };
 
-  // Fixed-point refinement handles DST transitions accurately.
-  const offset1 = getOffsetMs(naiveUtc);
-  let candidateUtc = naiveUtc - offset1;
-  const offset2 = getOffsetMs(candidateUtc);
-  if (offset2 !== offset1) {
-    candidateUtc = naiveUtc - offset2;
+  const formatOffset = (offsetMs: number): string => {
+    const sign = offsetMs >= 0 ? '+' : '-';
+    const absMin = Math.round(Math.abs(offsetMs) / 60_000);
+    const hh = String(Math.floor(absMin / 60)).padStart(2, '0');
+    const mm = String(absMin % 60).padStart(2, '0');
+    return `UTC${sign}${hh}:${mm}`;
+  };
+
+  const naiveUtc = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  // Probe -14h, 0h, +14h around naiveUtc to discover every valid UTC offset on DST transitions.
+  const probedOffsets = new Set<number>([
+    getOffsetMs(naiveUtc - 14 * 3_600_000),
+    getOffsetMs(naiveUtc),
+    getOffsetMs(naiveUtc + 14 * 3_600_000),
+  ]);
+
+  const seen = new Set<string>();
+  const matches: { utcIso: string; offsetLabel: string }[] = [];
+  for (const off of probedOffsets) {
+    const candidateMs = naiveUtc - off;
+    const candidateIso = new Date(candidateMs).toISOString();
+    if (seen.has(candidateIso)) continue;
+    if (isoToDateTimeLocalInput(candidateIso, timeZone) === localInput) {
+      seen.add(candidateIso);
+      matches.push({ utcIso: candidateIso, offsetLabel: formatOffset(off) });
+    }
   }
 
-  // Verify the resolved UTC instant actually formats back to the requested local wall-clock time.
-  // This rejects nonexistent spring-forward gap times (e.g., 2026-03-08 02:30 in America/New_York).
-  const check = isoToDateTimeLocalInput(new Date(candidateUtc).toISOString(), timeZone);
-  if (check !== localInput) {
-    return null;
+  matches.sort((a, b) => a.utcIso.localeCompare(b.utcIso));
+  if (matches.length === 0) {
+    return { status: 'NONEXISTENT', utcIso: null, candidates: [] };
   }
-  return new Date(candidateUtc).toISOString();
+  if (matches.length > 1) {
+    return { status: 'AMBIGUOUS', utcIso: null, candidates: matches };
+  }
+  return { status: 'VALID', utcIso: matches[0]!.utcIso, candidates: matches };
+}
+
+/**
+ * Convenience wrapper returning the UTC ISO instant only when unambiguously valid.
+ * Returns null for ambiguous, nonexistent, or invalid inputs.
+ */
+export function zonedDateTimeInputToUtcIso(localInput: string, timeZone: string): string | null {
+  const res = resolveZonedDateTimeInput(localInput, timeZone);
+  return res.status === 'VALID' ? res.utcIso : null;
 }
 
 function parseMs(iso?: string | null): number | null {

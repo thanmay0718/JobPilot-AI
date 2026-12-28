@@ -56,7 +56,7 @@ class DatabaseFoundationTest {
         assertThat(flyway.getConfiguration().isCleanDisabled()).isTrue();
 
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).hasSize(22);
+        assertThat(applied).hasSize(23);
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("1");
         assertThat(applied[0].getScript()).isEqualTo("V1__init_baseline.sql");
         assertThat(applied[0].getState()).isEqualTo(MigrationState.SUCCESS);
@@ -78,6 +78,8 @@ class DatabaseFoundationTest {
         assertThat(applied[20].getState()).isEqualTo(MigrationState.SUCCESS);
         assertThat(applied[21].getVersion().getVersion()).isEqualTo("23");
         assertThat(applied[21].getState()).isEqualTo(MigrationState.SUCCESS);
+        assertThat(applied[22].getVersion().getVersion()).isEqualTo("24");
+        assertThat(applied[22].getState()).isEqualTo(MigrationState.SUCCESS);
 
         ValidateResult validateResult = flyway.validateWithResult();
         assertThat(validateResult.validationSuccessful).isTrue();
@@ -87,7 +89,7 @@ class DatabaseFoundationTest {
     void repeatedFlywayMigrateDoesNotDuplicateMigrations() {
         MigrateResult secondRun = flyway.migrate();
         assertThat(secondRun.migrationsExecuted).isZero();
-        assertThat(flyway.info().applied()).hasSize(22);
+        assertThat(flyway.info().applied()).hasSize(23);
     }
 
     @Test

@@ -8,6 +8,7 @@ import { RegisterScreen } from './features/auth/RegisterScreen';
 import { VerifyEmailScreen } from './features/auth/VerifyEmailScreen';
 import { WelcomeScreen } from './features/auth/WelcomeScreen';
 import { ApplicationsPage } from './features/applications/ApplicationsPage';
+import { AnalyticsPage } from './features/analytics/AnalyticsPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { DiscoverJobsPage } from './features/discover/DiscoverJobsPage';
 import { InterviewsPage } from './features/interviews/InterviewsPage';
@@ -247,6 +248,8 @@ export function App() {
           />
         ) : navRoute === 'resumes' ? (
           <ResumesPage onNotify={pushToast} />
+        ) : navRoute === 'analytics' ? (
+          <AnalyticsPage onNavigateRoute={setNavRoute} onNotify={pushToast} />
         ) : (
           <div className="jp-reveal">
             <EmptyState

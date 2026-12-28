@@ -31,6 +31,8 @@ import com.placementpilot.backend.matching.repository.MatchingAlgorithmVersionRe
 import com.placementpilot.backend.profile.entity.Resume;
 import com.placementpilot.backend.profile.entity.ResumeParseStatus;
 import com.placementpilot.backend.profile.entity.ResumeStorageProvider;
+import com.placementpilot.backend.profile.entity.ResumeCollection;
+import com.placementpilot.backend.profile.repository.ResumeCollectionRepository;
 import com.placementpilot.backend.profile.repository.ResumeRepository;
 import com.placementpilot.backend.user.entity.AccountStatus;
 import com.placementpilot.backend.user.entity.User;
@@ -75,6 +77,7 @@ class ApplicationTrackingCorrectionsAndFilteringIntegrationTest {
     @Autowired private JobRepository jobRepository;
     @Autowired private JobLocationRepository jobLocationRepository;
     @Autowired private ResumeRepository resumeRepository;
+    @Autowired private ResumeCollectionRepository resumeCollectionRepository;
     @Autowired private MatchingAlgorithmVersionRepository algoRepo;
     @Autowired private JobMatchRepository matchRepo;
 
@@ -293,8 +296,17 @@ class ApplicationTrackingCorrectionsAndFilteringIntegrationTest {
 
     private Resume createResume(User u, String name) {
         String s = UUID.randomUUID().toString().substring(0, 8);
+        ResumeCollection rc = new ResumeCollection();
+        rc.setUser(u);
+        rc.setDisplayName(name);
+        rc.setNextVersionNumber(2);
+        rc = resumeCollectionRepository.saveAndFlush(rc);
+
         Resume r = new Resume();
         r.setUser(u);
+        r.setCollection(rc);
+        r.setDisplayName(name);
+        r.setVersionNumber(1);
         r.setFileName(name);
         r.setContentType("application/pdf");
         r.setFileSizeBytes(1024L);
