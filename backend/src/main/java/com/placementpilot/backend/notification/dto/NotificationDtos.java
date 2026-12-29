@@ -36,8 +36,31 @@ public final class NotificationDtos {
             @Max(value = 100, message = "minMatchScore must be between 0 and 100.")
             Integer minMatchScore,
             LocalTime quietHoursStart,
-            LocalTime quietHoursEnd
+            LocalTime quietHoursEnd,
+            String deliveryMode,
+            List<String> selectedDays,
+            List<String> deliveryTimes,
+            Integer digestSize,
+            Integer instantMinMatchScore,
+            Integer maxImmediatePerDay,
+            Integer maxDigestsPerDay,
+            Boolean paused
     ) {
+        /** Backward-compatible constructor for legacy 8-field callers. */
+        public NotificationPreferenceRequest(
+                String timezone,
+                Boolean emailEnabled,
+                Boolean whatsappEnabled,
+                Boolean inAppEnabled,
+                Boolean immediateEnabled,
+                Integer minMatchScore,
+                LocalTime quietHoursStart,
+                LocalTime quietHoursEnd
+        ) {
+            this(timezone, emailEnabled, whatsappEnabled, inAppEnabled, immediateEnabled,
+                    minMatchScore, quietHoursStart, quietHoursEnd,
+                    null, null, null, null, null, null, null, null);
+        }
     }
 
     public record NotificationPreferenceResponse(
@@ -48,7 +71,20 @@ public final class NotificationDtos {
             boolean immediateEnabled,
             int minMatchScore,
             LocalTime quietHoursStart,
-            LocalTime quietHoursEnd
+            LocalTime quietHoursEnd,
+            String deliveryMode,
+            List<String> selectedDays,
+            List<String> deliveryTimes,
+            int digestSize,
+            int instantMinMatchScore,
+            int maxImmediatePerDay,
+            int maxDigestsPerDay,
+            boolean paused,
+            Instant nextExecutionAt,
+            String nextExecutionLabel,
+            Instant lastSuccessfulDeliveryAt,
+            Instant lastAttemptAt,
+            int scheduleVersion
     ) {
     }
 

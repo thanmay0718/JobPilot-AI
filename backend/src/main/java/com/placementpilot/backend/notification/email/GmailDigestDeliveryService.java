@@ -16,7 +16,11 @@ import com.placementpilot.backend.notification.entity.NotificationDeliveryLog;
 import com.placementpilot.backend.notification.entity.NotificationPreference;
 import com.placementpilot.backend.notification.repository.NotificationDeliveryLogRepository;
 import com.placementpilot.backend.notification.repository.NotificationPreferenceRepository;
+import com.placementpilot.backend.notification.service.CustomScheduleCalculator;
+import com.placementpilot.backend.notification.service.CustomScheduleCalculator.DeliveryMode;
+import com.placementpilot.backend.notification.service.CustomScheduleCalculator.ScheduleConfig;
 import com.placementpilot.backend.notification.service.NotificationEligibilityService;
+import com.placementpilot.backend.notification.service.NotificationPreferenceService;
 import com.placementpilot.backend.notification.service.QuietHoursEvaluator;
 import com.placementpilot.backend.notification.service.QuietHoursEvaluator.QuietHoursEvaluation;
 import com.placementpilot.backend.user.entity.User;
@@ -80,6 +84,7 @@ public class GmailDigestDeliveryService {
     private final TransactionTemplate tx;
     private final String frontendBaseUrl;
     private final String workerId;
+    private final CustomScheduleCalculator scheduleCalculator = new CustomScheduleCalculator();
 
     public GmailDigestDeliveryService(
             GmailProperties properties,
@@ -110,23 +115,71 @@ public class GmailDigestDeliveryService {
     }
 
     /**
-     * Runs a scheduled digest pass across users with pending job-alert emails.
-     * Respects each candidate's configured timezone and {@code digestHourLocal}.
+     * Runs a scheduled digest pass strictly for candidates whose persisted schedule slot
+     * is due ({@code nextExecutionAt <= now}), enabled, unpaused, and atomically claimed.
+     * Never falls back to processing unscheduled or unselected-day pending emails.
      */
     public List<DigestRunResult> runScheduledPass(Instant now, int maxUsers) {
         if (!properties.isEnabled() || !properties.isJobAlertEmailEnabled()) {
             return List.of();
         }
-        List<UUID> userIds = tx.execute(status ->
-                deliveryLogRepository.findUserIdsWithPendingJobAlertEmails(now, PageRequest.of(0, Math.max(1, maxUsers))));
-        if (userIds == null || userIds.isEmpty()) {
+        List<UUID> dueUsers = tx.execute(status ->
+                preferenceRepository.findDueScheduledUserIds(now, PageRequest.of(0, Math.max(1, maxUsers))));
+        if (dueUsers == null || dueUsers.isEmpty()) {
             return List.of();
         }
-        List<DigestRunResult> results = new ArrayList<>(userIds.size());
-        for (UUID uid : userIds) {
-            results.add(processDigestForUser(uid, now, true));
+        List<DigestRunResult> results = new ArrayList<>(dueUsers.size());
+        for (UUID uid : dueUsers) {
+            boolean claimed = tryClaimDueSlot(uid, now);
+            if (!claimed) {
+                continue;
+            }
+            DigestRunResult res = processDigestForUser(uid, now, false);
+            if (res.providerAccepted()) {
+                tx.executeWithoutResult(status -> preferenceRepository.findByUserId(uid).ifPresent(pref -> {
+                    pref.setLastSuccessfulDeliveryAt(now);
+                    preferenceRepository.save(pref);
+                }));
+            }
+            results.add(res);
         }
         return results;
+    }
+
+    private boolean tryClaimDueSlot(UUID userId, Instant now) {
+        Boolean claimed = tx.execute(status -> {
+            NotificationPreference pref = preferenceRepository.findByUserId(userId).orElse(null);
+            if (pref == null || pref.isPaused() || !pref.isEmailEnabled()
+                    || pref.getNextExecutionAt() == null || pref.getNextExecutionAt().isAfter(now)) {
+                return false;
+            }
+            DeliveryMode mode;
+            try {
+                mode = DeliveryMode.valueOf(pref.getDeliveryMode());
+            } catch (Exception ex) {
+                return false;
+            }
+            if (mode != DeliveryMode.DAILY_DIGEST && mode != DeliveryMode.CUSTOM_SCHEDULE && mode != DeliveryMode.HYBRID) {
+                return false;
+            }
+            Instant nextSlot;
+            try {
+                ScheduleConfig cfg = new ScheduleConfig(
+                        mode,
+                        pref.getTimezone(),
+                        NotificationPreferenceService.toDayEnums(NotificationPreferenceService.parseDaysList(pref.getSelectedDays())),
+                        NotificationPreferenceService.toLocalTimes(NotificationPreferenceService.parseTimesList(pref.getDeliveryTimes())),
+                        pref.getQuietHoursStart(),
+                        pref.getQuietHoursEnd()
+                );
+                nextSlot = scheduleCalculator.nextExecutionAt(cfg, now);
+            } catch (Exception ex) {
+                return false;
+            }
+            Integer expectedVersion = pref.getScheduleVersion() != null ? pref.getScheduleVersion() : 1;
+            return preferenceRepository.tryClaimScheduleSlot(userId, expectedVersion, now, nextSlot) > 0;
+        });
+        return Boolean.TRUE.equals(claimed);
     }
 
     public DigestRunResult processDigestForUser(UUID userId, Instant now) {
@@ -159,7 +212,9 @@ public class GmailDigestDeliveryService {
             }
 
             NotificationPreference pref = preferenceRepository.findByUserId(userId).orElse(null);
-            if (pref != null && !pref.isEmailEnabled()) {
+            if (pref != null && (!pref.isEmailEnabled() || pref.isPaused()
+                    || "EMAIL_DISABLED".equals(pref.getDeliveryMode())
+                    || "INSTANT".equals(pref.getDeliveryMode()))) {
                 return new PreparedDigest(email, List.of(), List.of(), 0, 0, "EMAIL_CHANNEL_DISABLED");
             }
 
@@ -177,18 +232,22 @@ public class GmailDigestDeliveryService {
             }
 
             Instant startOfLocalDay = LocalDate.ofInstant(now, zone).atStartOfDay(zone).toInstant();
-            // Count DISTINCT sent provider messages so a 5-opening digest counts as 1 email, not 5.
-            long distinctSentToday = deliveryLogRepository.countDistinctSentMessagesSince(
+            // Count DISTINCT DIGEST logical IDs only so immediate alerts never consume the digest cap.
+            long distinctDigestsToday = deliveryLogRepository.countDistinctDigestsSentSince(
                     userId,
                     NotificationChannel.EMAIL,
                     startOfLocalDay
             );
-            int maxDigestsPerDay = Math.max(1, properties.getMaxDigestsPerDay());
-            if (distinctSentToday >= maxDigestsPerDay) {
+            int maxDigestsPerDay = pref != null && pref.getMaxDigestsPerDay() != null
+                    ? Math.max(1, pref.getMaxDigestsPerDay().intValue())
+                    : Math.max(1, properties.getMaxDigestsPerDay());
+            if (distinctDigestsToday >= maxDigestsPerDay) {
                 return new PreparedDigest(email, List.of(), List.of(), 0, 0, "DAILY_FREQUENCY_CAP_REACHED");
             }
 
-            int maxOpenings = Math.max(1, Math.min(properties.getMaxOpeningsPerDigest(), 10));
+            int maxOpenings = pref != null && pref.getDigestSize() != null
+                    ? Math.max(1, Math.min(pref.getDigestSize().intValue(), 10))
+                    : Math.max(1, Math.min(properties.getMaxOpeningsPerDigest(), 10));
             int effectiveMinScore = eligibilityService.resolveEffectiveMinScore(userId, pref);
             // Query is already ordered by matchScore DESC at the database level so high-scoring
             // openings beyond the first 50 oldest records are never missed.
@@ -258,7 +317,7 @@ public class GmailDigestDeliveryService {
                 if (properties.isDryRun()) {
                     selectedDeliveryIds.add(dId);
                     selectedPayloads.add(entry.getValue());
-                } else if (deliveryLogRepository.tryClaimDelivery(dId, workerId, now) > 0) {
+                } else if (deliveryLogRepository.tryClaimDeliveryByRoutes(dId, workerId, now, List.of("DIGEST")) > 0) {
                     selectedDeliveryIds.add(dId);
                     selectedPayloads.add(entry.getValue());
                 }
@@ -319,11 +378,14 @@ public class GmailDigestDeliveryService {
         GmailSendResult sendResult = gmailApiClient.sendRawMessage(renderedOpt.get().base64UrlRawMime());
         boolean accepted = sendResult.outcome() == SendOutcome.ACCEPTED;
 
+        UUID logicalDigestId = UUID.randomUUID();
         tx.executeWithoutResult(status -> {
             for (UUID deliveryId : prepared.deliveryIds()) {
                 deliveryLogRepository.findById(deliveryId).ifPresent(d -> {
                     if (accepted) {
                         d.setDeliveryStatus(DeliveryStatus.SENT);
+                        d.setDeliveryRoute("DIGEST");
+                        d.setLogicalDigestId(logicalDigestId);
                         d.setProviderMessageId(sendResult.providerMessageId());
                         d.setSentAt(now);
                         d.setLockedAt(null);

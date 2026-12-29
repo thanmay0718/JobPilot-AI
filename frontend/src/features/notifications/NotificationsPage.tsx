@@ -42,6 +42,14 @@ const DEFAULT_PREFS: NotificationPreferenceDto = {
   minMatchScore: 75,
   quietHoursStart: null,
   quietHoursEnd: null,
+  deliveryMode: 'HYBRID',
+  selectedDays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+  deliveryTimes: ['09:00'],
+  digestSize: 5,
+  instantMinMatchScore: 90,
+  maxImmediatePerDay: 2,
+  maxDigestsPerDay: 2,
+  paused: false,
 };
 
 export function NotificationsPage({
@@ -148,6 +156,12 @@ export function NotificationsPage({
       const data = await notificationsApi.getPreferences();
       setPrefs(data);
       setSavedPrefsSnapshot(data);
+      if (data.deliveryMode) setDeliveryMode(data.deliveryMode as EmailDeliveryMode);
+      if (data.selectedDays?.length) setSelectedDays(data.selectedDays as DayCode[]);
+      if (data.deliveryTimes?.length) setDeliveryTimes(data.deliveryTimes);
+      if (data.digestSize === 3 || data.digestSize === 5 || data.digestSize === 10) {
+        setDigestSize(data.digestSize);
+      }
     } catch (err) {
       setPrefsError(err instanceof ApiError ? err.message : 'Unable to load notification preferences.');
     } finally {
@@ -210,9 +224,23 @@ export function NotificationsPage({
         ...prefs,
         quietHoursStart: hasStart ? prefs.quietHoursStart : null,
         quietHoursEnd: hasEnd ? prefs.quietHoursEnd : null,
+        deliveryMode,
+        selectedDays,
+        deliveryTimes,
+        digestSize,
+        instantMinMatchScore: prefs.instantMinMatchScore ?? 90,
+        maxImmediatePerDay: prefs.maxImmediatePerDay ?? 2,
+        maxDigestsPerDay: deliveryTimes.length >= 2 ? 2 : (prefs.maxDigestsPerDay ?? 2),
+        paused: Boolean(prefs.paused),
       });
       setPrefs(updated);
       setSavedPrefsSnapshot(updated);
+      if (updated.deliveryMode) setDeliveryMode(updated.deliveryMode as EmailDeliveryMode);
+      if (updated.selectedDays?.length) setSelectedDays(updated.selectedDays as DayCode[]);
+      if (updated.deliveryTimes?.length) setDeliveryTimes(updated.deliveryTimes);
+      if (updated.digestSize === 3 || updated.digestSize === 5 || updated.digestSize === 10) {
+        setDigestSize(updated.digestSize);
+      }
       void refreshUnreadCount();
       void loadSummary();
       onNotify('Notification preferences saved.', 'positive');
@@ -261,7 +289,15 @@ export function NotificationsPage({
     }
   };
 
-  const isDirty = Boolean(prefs && savedPrefsSnapshot && JSON.stringify(prefs) !== JSON.stringify(savedPrefsSnapshot));
+  const isDirty = Boolean(
+    prefs &&
+      savedPrefsSnapshot &&
+      (JSON.stringify(prefs) !== JSON.stringify(savedPrefsSnapshot) ||
+        deliveryMode !== (savedPrefsSnapshot.deliveryMode ?? 'HYBRID') ||
+        JSON.stringify(selectedDays) !== JSON.stringify(savedPrefsSnapshot.selectedDays ?? ALL_DAYS) ||
+        JSON.stringify(deliveryTimes) !== JSON.stringify(savedPrefsSnapshot.deliveryTimes ?? ['09:00']) ||
+        digestSize !== (savedPrefsSnapshot.digestSize ?? 5))
+  );
   const scheduleValidation = prefs
     ? validateScheduleSlots(deliveryMode, selectedDays, deliveryTimes, prefs.quietHoursStart, prefs.quietHoursEnd)
     : { valid: true, errors: [], quietHoursConflict: false };
@@ -395,17 +431,19 @@ export function NotificationsPage({
 
               <section className="jp-stack" style={{ gap: 10, paddingTop: 14, borderTop: '1px solid var(--border-subtle)' }}>
                 <div className="jp-row-between" style={{ gap: 12, flexWrap: 'wrap' }}>
-                  <h3 style={{ fontSize: '0.95rem', fontWeight: 600 }}>How should we notify you?</h3>
+                  <div className="jp-row" style={{ gap: 8, alignItems: 'center' }}>
+                    <h3 style={{ fontSize: '0.95rem', fontWeight: 600 }}>How should we notify you?</h3>
+                    {prefs.paused ? <Badge tone="warning">Paused</Badge> : null}
+                  </div>
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => {
-                      const nextEnabled = !prefs.emailEnabled;
-                      setPrefs({ ...prefs, emailEnabled: nextEnabled });
-                      setDeliveryMode(nextEnabled ? 'HYBRID' : 'EMAIL_DISABLED');
+                      const nextPaused = !Boolean(prefs.paused);
+                      setPrefs({ ...prefs, paused: nextPaused });
                     }}
                   >
-                    {prefs.emailEnabled ? 'Pause job emails' : 'Resume job emails'}
+                    {prefs.paused ? 'Resume job emails' : 'Pause job emails'}
                   </Button>
                 </div>
                 <p style={{ fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>
@@ -530,6 +568,7 @@ export function NotificationsPage({
                     <p style={{ fontSize: 'var(--text-label)', color: 'var(--text-secondary)', marginTop: 2 }}>
                       Preview: <strong>{formatScheduleSummary(deliveryMode, selectedDays, deliveryTimes, prefs.timezone)}</strong>
                       {' '}Up to {digestSize} qualified recommendations per digest.
+                      {prefs.nextExecutionLabel ? ` Next scheduled: ${prefs.nextExecutionLabel}.` : ''}
                     </p>
                     {scheduleValidation.quietHoursConflict ? (
                       <p style={{ fontSize: 'var(--text-label)', color: 'var(--accent-warning)' }}>
@@ -603,7 +642,29 @@ export function NotificationsPage({
                 </Button>
                 <div className="jp-row" style={{ gap: 8 }}>
                   {isDirty && savedPrefsSnapshot ? (
-                    <Button variant="secondary" size="sm" onClick={() => setPrefs(savedPrefsSnapshot)}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setPrefs(savedPrefsSnapshot);
+                        if (savedPrefsSnapshot.deliveryMode) {
+                          setDeliveryMode(savedPrefsSnapshot.deliveryMode as EmailDeliveryMode);
+                        }
+                        if (savedPrefsSnapshot.selectedDays?.length) {
+                          setSelectedDays(savedPrefsSnapshot.selectedDays as DayCode[]);
+                        }
+                        if (savedPrefsSnapshot.deliveryTimes?.length) {
+                          setDeliveryTimes(savedPrefsSnapshot.deliveryTimes);
+                        }
+                        if (
+                          savedPrefsSnapshot.digestSize === 3 ||
+                          savedPrefsSnapshot.digestSize === 5 ||
+                          savedPrefsSnapshot.digestSize === 10
+                        ) {
+                          setDigestSize(savedPrefsSnapshot.digestSize);
+                        }
+                      }}
+                    >
                       Cancel
                     </Button>
                   ) : null}

@@ -135,6 +135,7 @@ public class LoginSecurityNotificationService {
             NotificationDeliveryLog delivery = new NotificationDeliveryLog();
             delivery.setNotification(notification);
             delivery.setChannel(NotificationChannel.EMAIL);
+            delivery.setDeliveryRoute("TRANSACTIONAL");
             delivery.setDeliveryStatus(DeliveryStatus.PENDING);
             delivery.setAttemptCount((short) 0);
             delivery.setMaxAttempts((short) 3);

@@ -75,4 +75,10 @@ public class NotificationDeliveryLog extends BaseAuditEntity {
 
     @Column(name = "submission_started_at")
     private Instant submissionStartedAt;
+
+    @Column(name = "delivery_route", nullable = false, length = 30)
+    private String deliveryRoute = "INSTANT";
+
+    @Column(name = "logical_digest_id")
+    private java.util.UUID logicalDigestId;
 }

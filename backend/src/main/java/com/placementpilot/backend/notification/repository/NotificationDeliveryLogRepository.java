@@ -38,6 +38,7 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
     @Query("""
             SELECT d FROM NotificationDeliveryLog d
              WHERE d.channel = :channel
+               AND d.deliveryRoute IN ('INSTANT', 'TRANSACTIONAL')
                AND d.notification.notificationType IN :types
                AND (
                    d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING
@@ -110,6 +111,37 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
              WHERE d.notification.user.id = :userId
                AND d.notification.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
                AND d.channel = :channel
+               AND d.deliveryRoute = 'INSTANT'
+               AND d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.SENT
+               AND d.sentAt >= :since
+            """)
+    long countImmediateMessagesSentSince(
+            @Param("userId") UUID userId,
+            @Param("channel") NotificationChannel channel,
+            @Param("since") Instant since
+    );
+
+    @Query("""
+            SELECT COUNT(DISTINCT d.logicalDigestId) FROM NotificationDeliveryLog d
+             WHERE d.notification.user.id = :userId
+               AND d.notification.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
+               AND d.channel = :channel
+               AND d.deliveryRoute = 'DIGEST'
+               AND d.logicalDigestId IS NOT NULL
+               AND d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.SENT
+               AND d.sentAt >= :since
+            """)
+    long countDistinctDigestsSentSince(
+            @Param("userId") UUID userId,
+            @Param("channel") NotificationChannel channel,
+            @Param("since") Instant since
+    );
+
+    @Query("""
+            SELECT COUNT(d) FROM NotificationDeliveryLog d
+             WHERE d.notification.user.id = :userId
+               AND d.notification.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
+               AND d.channel = :channel
                AND d.deliveryStatus IN :statuses
                AND d.sentAt >= :since
             """)
@@ -128,6 +160,7 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
              WHERE n.user.id = :userId
                AND n.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
                AND d.channel = com.placementpilot.backend.notification.entity.NotificationChannel.EMAIL
+               AND d.deliveryRoute = 'DIGEST'
                AND d.deliveryStatus IN (
                    com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING,
                    com.placementpilot.backend.notification.entity.DeliveryStatus.DEFERRED
@@ -146,6 +179,7 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
               JOIN d.notification n
              WHERE n.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
                AND d.channel = com.placementpilot.backend.notification.entity.NotificationChannel.EMAIL
+               AND d.deliveryRoute = 'DIGEST'
                AND d.deliveryStatus IN (
                    com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING,
                    com.placementpilot.backend.notification.entity.DeliveryStatus.DEFERRED
@@ -155,6 +189,34 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
     List<UUID> findUserIdsWithPendingJobAlertEmails(
             @Param("now") Instant now,
             Pageable pageable
+    );
+
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("""
+            UPDATE NotificationDeliveryLog d
+               SET d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.PROCESSING,
+                   d.lockedAt = :now,
+                   d.lockedBy = :workerId,
+                   d.attemptCount = CAST(d.attemptCount + 1 AS short)
+             WHERE d.id = :id
+               AND d.deliveryRoute IN :routes
+               AND (
+                   d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING
+                   OR (
+                       d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.DEFERRED
+                       AND (d.scheduledFor IS NULL OR d.scheduledFor <= :now)
+                   )
+                   OR (
+                       d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.RETRY_SCHEDULED
+                       AND (d.nextRetryAt IS NULL OR d.nextRetryAt <= :now)
+                   )
+               )
+            """)
+    int tryClaimDeliveryByRoutes(
+            @Param("id") UUID id,
+            @Param("workerId") String workerId,
+            @Param("now") Instant now,
+            @Param("routes") Collection<String> routes
     );
 
     @Modifying(flushAutomatically = true, clearAutomatically = false)

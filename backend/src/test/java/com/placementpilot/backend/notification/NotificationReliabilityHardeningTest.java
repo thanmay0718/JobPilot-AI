@@ -190,7 +190,7 @@ class NotificationReliabilityHardeningTest {
         savePref(user, "Asia/Kolkata", true, true, true, true, 75, null, null);
 
         Job job = createJob("Transition Role", JobStatus.ACTIVE, middayIst);
-        JobMatch match = createMatch(user, job, "82.00", MatchQualificationStatus.QUALIFIED, true, false, middayIst);
+        JobMatch match = createMatch(user, job, "91.00", MatchQualificationStatus.QUALIFIED, true, false, middayIst);
         orchestrationService.processMatch(match.getId(), middayIst);
 
         Notification n = notificationRepository
@@ -237,8 +237,8 @@ class NotificationReliabilityHardeningTest {
         assertThat(deliveryLogRepository.findById(emailId).orElseThrow().getDeliveryStatus())
                 .isEqualTo(DeliveryStatus.PENDING);
 
-        // 5. Raise minMatchScore above 82 -> both EMAIL and WHATSAPP cancelled.
-        pref.setMinMatchScore((short) 90);
+        // 5. Raise minMatchScore above 91 -> both EMAIL and WHATSAPP cancelled.
+        pref.setMinMatchScore((short) 95);
         preferenceRepository.saveAndFlush(pref);
         int cancelled = orchestrationService.revalidatePendingDeliveries(middayIst.plusSeconds(50), 25);
         assertThat(cancelled).isGreaterThanOrEqualTo(2);

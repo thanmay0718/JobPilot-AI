@@ -176,7 +176,7 @@ class NotificationOrchestrationIntegrationTest {
         User u = createUser("qh_user");
         savePref(u, "Asia/Kolkata", true, true, true, true, 75, LocalTime.of(22, 0), LocalTime.of(7, 0));
         Job job = createJob("Quiet Hours Job", JobStatus.ACTIVE, 0);
-        JobMatch match = createMatch(u, job, "89.00", MatchQualificationStatus.QUALIFIED, true, false, Instant.now());
+        JobMatch match = createMatch(u, job, "92.00", MatchQualificationStatus.QUALIFIED, true, false, Instant.now());
 
         ZoneId ist = ZoneId.of("Asia/Kolkata");
         Instant nightIst = ZonedDateTime.of(2026, 12, 27, 23, 30, 0, 0, ist).toInstant();

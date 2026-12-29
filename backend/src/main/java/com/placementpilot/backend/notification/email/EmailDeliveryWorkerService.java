@@ -191,7 +191,8 @@ public class EmailDeliveryWorkerService {
     }
 
     private void processLive(UUID deliveryId, Instant now, Counters c) {
-        Integer claimed = tx.execute(status -> deliveryLogRepository.tryClaimDelivery(deliveryId, workerId, now));
+        Integer claimed = tx.execute(status -> deliveryLogRepository.tryClaimDeliveryByRoutes(
+                deliveryId, workerId, now, List.of("INSTANT", "TRANSACTIONAL")));
         if (claimed == null || claimed == 0) {
             c.duplicatesPrevented++;
             return;
@@ -207,6 +208,13 @@ public class EmailDeliveryWorkerService {
             if (res.cancelReason() != null) {
                 entry.setDeliveryStatus(DeliveryStatus.CANCELLED);
                 entry.setCancelledReason(res.cancelReason());
+                entry.setLockedAt(null);
+                entry.setLockedBy(null);
+                deliveryLogRepository.save(entry);
+            } else if (res.rerouteToDigest()) {
+                entry.setDeliveryRoute("DIGEST");
+                entry.setDeliveryStatus(DeliveryStatus.PENDING);
+                entry.setScheduledFor(null);
                 entry.setLockedAt(null);
                 entry.setLockedBy(null);
                 deliveryLogRepository.save(entry);
@@ -234,7 +242,7 @@ public class EmailDeliveryWorkerService {
             c.cancelled++;
             return;
         }
-        if (prep.deferIndefinitely() || prep.deferUntil() != null) {
+        if (prep.rerouteToDigest() || prep.deferIndefinitely() || prep.deferUntil() != null) {
             c.deferred++;
             return;
         }
@@ -307,24 +315,45 @@ public class EmailDeliveryWorkerService {
                 return PreparationResult.cancel("BELOW_USER_THRESHOLD");
             }
         }
-        if (pref != null && !pref.isImmediateEnabled()) {
+        if (pref != null && pref.isPaused()) {
             return PreparationResult.deferIndefinite();
         }
-        // Enforce immediate exceptional-match threshold and daily cap only for JOB_MATCH_ALERT.
-        // Transactional verification and login security emails are never affected.
+            if (pref != null && ("DAILY_DIGEST".equals(pref.getDeliveryMode())
+                    || "CUSTOM_SCHEDULE".equals(pref.getDeliveryMode()))) {
+                return PreparationResult.rerouteDigest();
+            }
+        if (pref != null && (!pref.isImmediateEnabled()
+                || "EMAIL_DISABLED".equals(pref.getDeliveryMode()))) {
+            return PreparationResult.deferIndefinite();
+        }
+        // Enforce immediate exceptional-match threshold and independent INSTANT daily cap
+        // only for JOB_MATCH_ALERT. Transactional verification & security emails are exempt.
+        int effectiveImmediateMin = Math.max(
+                properties.getImmediateMinMatchScore(),
+                pref != null && pref.getInstantMinMatchScore() != null ? pref.getInstantMinMatchScore().intValue() : 90
+        );
         if (match != null && match.getMatchScore() != null) {
             int minScore = eligibilityService.resolveEffectiveMinScore(user.getId(), pref);
-            int immediateThreshold = Math.max(minScore, properties.getImmediateMinMatchScore());
+            int immediateThreshold = Math.max(minScore, effectiveImmediateMin);
             if (match.getMatchScore().compareTo(BigDecimal.valueOf(immediateThreshold)) < 0) {
+                if (pref != null && "HYBRID".equals(pref.getDeliveryMode())) {
+                    return PreparationResult.rerouteDigest();
+                }
                 return PreparationResult.deferIndefinite();
             }
         }
         java.time.ZoneId userZone = java.time.ZoneId.of(
                 pref != null && pref.getTimezone() != null ? pref.getTimezone() : NotificationPreference.DEFAULT_TIMEZONE);
         Instant startOfLocalDay = java.time.LocalDate.ofInstant(now, userZone).atStartOfDay(userZone).toInstant();
-        long sentToday = deliveryLogRepository.countDistinctSentMessagesSince(
+        int maxImmediate = pref != null && pref.getMaxImmediatePerDay() != null
+                ? Math.min(pref.getMaxImmediatePerDay().intValue(), Math.max(1, properties.getMaxImmediatePerDay()))
+                : Math.max(1, properties.getMaxImmediatePerDay());
+        long sentImmediateToday = deliveryLogRepository.countImmediateMessagesSentSince(
                 user.getId(), NotificationChannel.EMAIL, startOfLocalDay);
-        if (sentToday >= Math.max(1, properties.getMaxImmediatePerDay())) {
+        if (sentImmediateToday >= maxImmediate) {
+            if (pref != null && "HYBRID".equals(pref.getDeliveryMode())) {
+                return PreparationResult.rerouteDigest();
+            }
             return PreparationResult.deferUntil(java.time.LocalDate.ofInstant(now, userZone)
                     .plusDays(1).atStartOfDay(userZone).toInstant());
         }
@@ -465,12 +494,14 @@ public class EmailDeliveryWorkerService {
             RenderedEmail renderedEmail,
             String cancelReason,
             Instant deferUntil,
-            boolean deferIndefinitely
+            boolean deferIndefinitely,
+            boolean rerouteToDigest
     ) {
-        static PreparationResult ready(RenderedEmail email) { return new PreparationResult(email, null, null, false); }
-        static PreparationResult cancel(String reason) { return new PreparationResult(null, reason, null, false); }
-        static PreparationResult deferUntil(Instant at) { return new PreparationResult(null, null, at, false); }
-        static PreparationResult deferIndefinite() { return new PreparationResult(null, null, null, true); }
+        static PreparationResult ready(RenderedEmail email) { return new PreparationResult(email, null, null, false, false); }
+        static PreparationResult cancel(String reason) { return new PreparationResult(null, reason, null, false, false); }
+        static PreparationResult deferUntil(Instant at) { return new PreparationResult(null, null, at, false, false); }
+        static PreparationResult deferIndefinite() { return new PreparationResult(null, null, null, true, false); }
+        static PreparationResult rerouteDigest() { return new PreparationResult(null, null, null, false, true); }
     }
 
     private static class Counters {

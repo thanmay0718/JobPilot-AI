@@ -59,6 +59,42 @@ public class NotificationPreference extends BaseAuditEntity {
     @Column(name = "quiet_hours_end")
     private LocalTime quietHoursEnd;
 
+    @Column(name = "delivery_mode", nullable = false, length = 30)
+    private String deliveryMode = "HYBRID";
+
+    @Column(name = "selected_days", nullable = false, length = 64)
+    private String selectedDays = "MON,TUE,WED,THU,FRI,SAT,SUN";
+
+    @Column(name = "delivery_times", nullable = false, length = 32)
+    private String deliveryTimes = "09:00";
+
+    @Column(name = "digest_size", nullable = false)
+    private Short digestSize = 5;
+
+    @Column(name = "instant_min_match_score", nullable = false)
+    private Short instantMinMatchScore = 90;
+
+    @Column(name = "max_immediate_per_day", nullable = false)
+    private Short maxImmediatePerDay = 2;
+
+    @Column(name = "max_digests_per_day", nullable = false)
+    private Short maxDigestsPerDay = 2;
+
+    @Column(name = "paused", nullable = false)
+    private boolean paused = false;
+
+    @Column(name = "next_execution_at")
+    private java.time.Instant nextExecutionAt;
+
+    @Column(name = "last_successful_delivery_at")
+    private java.time.Instant lastSuccessfulDeliveryAt;
+
+    @Column(name = "last_attempt_at")
+    private java.time.Instant lastAttemptAt;
+
+    @Column(name = "schedule_version", nullable = false)
+    private Integer scheduleVersion = 1;
+
     /**
      * Validates and sets an IANA timezone identifier using {@link ZoneId#of(String)}.
      */

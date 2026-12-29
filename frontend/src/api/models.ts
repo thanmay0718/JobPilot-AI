@@ -709,6 +709,19 @@ export interface NotificationPreferenceDto {
   minMatchScore: number;
   quietHoursStart: string | null;
   quietHoursEnd: string | null;
+  deliveryMode?: 'INSTANT' | 'DAILY_DIGEST' | 'CUSTOM_SCHEDULE' | 'HYBRID' | 'EMAIL_DISABLED' | string;
+  selectedDays?: string[];
+  deliveryTimes?: string[];
+  digestSize?: number;
+  instantMinMatchScore?: number;
+  maxImmediatePerDay?: number;
+  maxDigestsPerDay?: number;
+  paused?: boolean;
+  nextExecutionAt?: string | null;
+  nextExecutionLabel?: string | null;
+  lastSuccessfulDeliveryAt?: string | null;
+  lastAttemptAt?: string | null;
+  scheduleVersion?: number;
 }
 
 // ---------------------------------------------------------------------------

@@ -115,6 +115,7 @@ class GmailDigestDeliveryIntegrationTest {
         qh.setInAppEnabled(true);
         qh.setQuietHoursStart(LocalTime.of(22, 0));
         qh.setQuietHoursEnd(LocalTime.of(12, 0));
+        qh.setMaxDigestsPerDay((short) 1);
         preferenceRepository.saveAndFlush(qh);
 
         var qhRes = digestService.processDigestForUser(user.getId(), baseTime);
@@ -330,6 +331,7 @@ class GmailDigestDeliveryIntegrationTest {
         NotificationDeliveryLog d = new NotificationDeliveryLog();
         d.setNotification(n);
         d.setChannel(NotificationChannel.EMAIL);
+        d.setDeliveryRoute("DIGEST");
         d.setDeliveryStatus(DeliveryStatus.PENDING);
         d.setIdempotencyKey(n.getIdempotencyKey() + ":EMAIL");
         deliveryLogRepository.saveAndFlush(d);

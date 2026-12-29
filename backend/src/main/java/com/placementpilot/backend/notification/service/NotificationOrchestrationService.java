@@ -398,9 +398,9 @@ public class NotificationOrchestrationService {
 
             // Prepare external channel delivery records only for enabled channels.
             prepareExternalChannel(notification, decision.idempotencyKey(), NotificationChannel.EMAIL,
-                    enabledChannels.contains(NotificationChannel.EMAIL), quietEval, immediateAllowed, c);
+                    enabledChannels.contains(NotificationChannel.EMAIL), pref, match, quietEval, immediateAllowed, c);
             prepareExternalChannel(notification, decision.idempotencyKey(), NotificationChannel.WHATSAPP,
-                    enabledChannels.contains(NotificationChannel.WHATSAPP), quietEval, immediateAllowed, c);
+                    enabledChannels.contains(NotificationChannel.WHATSAPP), pref, match, quietEval, immediateAllowed, c);
 
             return NotificationDecisionReason.ELIGIBLE;
         });
@@ -411,6 +411,8 @@ public class NotificationOrchestrationService {
             String notificationKey,
             NotificationChannel channel,
             boolean enabled,
+            NotificationPreference pref,
+            JobMatch match,
             QuietHoursEvaluation quietEval,
             boolean immediateAllowed,
             Counters c
@@ -425,14 +427,55 @@ public class NotificationOrchestrationService {
             return;
         }
 
+        String deliveryRoute = "INSTANT";
+        boolean isDigestRoute = false;
+        if (channel == NotificationChannel.EMAIL) {
+            String mode = pref != null && pref.getDeliveryMode() != null ? pref.getDeliveryMode() : "HYBRID";
+            if ("EMAIL_DISABLED".equals(mode)) {
+                c.disabledChannelsSkipped++;
+                return;
+            }
+            int effectiveMin = eligibilityService.resolveEffectiveMinScore(notification.getUser().getId(), pref);
+            int instantMin = Math.max(
+                    effectiveMin,
+                    pref != null && pref.getInstantMinMatchScore() != null ? pref.getInstantMinMatchScore().intValue() : 90
+            );
+            java.math.BigDecimal score = match != null && match.getMatchScore() != null
+                    ? match.getMatchScore() : java.math.BigDecimal.ZERO;
+            boolean exceptional = score.compareTo(java.math.BigDecimal.valueOf(instantMin)) >= 0;
+
+            if ("DAILY_DIGEST".equals(mode) || "CUSTOM_SCHEDULE".equals(mode)) {
+                deliveryRoute = "DIGEST";
+                isDigestRoute = true;
+            } else if ("HYBRID".equals(mode)) {
+                if (immediateAllowed && exceptional) {
+                    deliveryRoute = "INSTANT";
+                } else {
+                    deliveryRoute = "DIGEST";
+                    isDigestRoute = true;
+                }
+            } else if ("INSTANT".equals(mode)) {
+                if (!exceptional) {
+                    c.disabledChannelsSkipped++;
+                    return;
+                }
+                deliveryRoute = "INSTANT";
+            }
+        }
+
         NotificationDeliveryLog logEntry = new NotificationDeliveryLog();
         logEntry.setNotification(notification);
         logEntry.setChannel(channel);
+        logEntry.setDeliveryRoute(deliveryRoute);
         logEntry.setAttemptCount((short) 0);
         logEntry.setMaxAttempts((short) 3);
         logEntry.setIdempotencyKey(channelKey);
 
-        if (!immediateAllowed) {
+        if (isDigestRoute) {
+            // DIGEST rows stay PENDING so GmailDigestDeliveryService discovers them at the candidate's slot.
+            logEntry.setDeliveryStatus(DeliveryStatus.PENDING);
+            logEntry.setScheduledFor(null);
+        } else if (!immediateAllowed) {
             logEntry.setDeliveryStatus(DeliveryStatus.DEFERRED);
             logEntry.setScheduledFor(null);
             c.quietHourDeferrals++;
@@ -618,6 +661,21 @@ public class NotificationOrchestrationService {
                         entry.setScheduledFor(null);
                         deliveryLogRepository.save(entry);
                         cancelledInBatch++;
+                        continue;
+                    }
+
+                    if ("DIGEST".equals(entry.getDeliveryRoute())) {
+                        // DIGEST deliveries remain PENDING for the scheduled digest service
+                        // and are never demoted to indefinite DEFERRED by immediate-delivery flags.
+                        if (entry.getDeliveryStatus() != DeliveryStatus.PENDING || entry.getScheduledFor() != null) {
+                            entry.setDeliveryStatus(DeliveryStatus.PENDING);
+                            entry.setScheduledFor(null);
+                            deliveryLogRepository.save(entry);
+                        }
+                        continue;
+                    }
+
+                    if ("TRANSACTIONAL".equals(entry.getDeliveryRoute())) {
                         continue;
                     }
 

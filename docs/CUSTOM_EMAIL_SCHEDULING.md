@@ -14,3 +14,9 @@ Implemented in **Task 1.17.11.3** via [CustomScheduleCalculator.java](../backend
 - **Fall-back overlap (repeated hour):** resolves strictly to the earlier offset (`withEarlierOffsetAtOverlap()`) to prevent duplicate execution.
 - **Quiet hours:** candidate-local `[start, end)` supporting overnight windows (e.g. `22:00` → `08:00`). Conflicts with digest times display an explicit warning without silently rewriting the user's chosen time.
 - **Transactional independence:** Email verification, login security, password recovery, and account alerts never consult job-email schedules, quiet hours, or job-alert daily caps.
+
+## Exclusive Delivery Routing & Slot Claiming (Task 1.17.11.5)
+- `delivery_route` strictly isolates `INSTANT`, `DIGEST`, and `TRANSACTIONAL` across selection and atomic SQL claim (`tryClaimDeliveryByRoutes`).
+- `GmailDigestDeliveryService.runScheduledPass(...)` has zero unscheduled fallback: it selects strictly due (`next_execution_at <= now`), enabled, unpaused users and atomically claims each slot via `NotificationPreferenceRepository.tryClaimScheduleSlot(...)` guarded by `schedule_version`.
+- `HYBRID` mode routes `>= max(minMatchScore, instantMinMatchScore)` to `INSTANT`, remaining qualified openings to `DIGEST`, and reroutes overflow `INSTANT` matches to `DIGEST` when `maxImmediatePerDay` is reached.
+- Pause/Resume preserves `delivery_mode`, `selected_days`, `delivery_times`, and `digest_size` independently and recalculates `next_execution_at` on resume.
