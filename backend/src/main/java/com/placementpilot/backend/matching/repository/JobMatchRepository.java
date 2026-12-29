@@ -45,6 +45,40 @@ public interface JobMatchRepository extends JpaRepository<JobMatch, UUID>, JpaSp
     );
 
     @Query("""
+            SELECT COUNT(DISTINCT m.job.id)
+              FROM JobMatch m
+             WHERE m.user.id = :userId
+               AND m.latest = true
+               AND m.stale = false
+               AND m.job.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+            """)
+    long countLatestActiveByUserId(@Param("userId") UUID userId);
+
+    @Query("""
+            SELECT COUNT(DISTINCT m.job.id)
+              FROM JobMatch m
+             WHERE m.user.id = :userId
+               AND m.latest = true
+               AND m.stale = false
+               AND m.qualificationStatus = :status
+               AND m.job.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+            """)
+    long countActiveLatestByUserIdAndStatus(
+            @Param("userId") UUID userId,
+            @Param("status") MatchQualificationStatus status
+    );
+
+    @Query("""
+            SELECT COUNT(DISTINCT m.job.id)
+              FROM JobMatch m
+             WHERE m.user.id = :userId
+               AND m.latest = true
+               AND m.stale = true
+               AND m.job.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+            """)
+    long countLatestStaleByUserId(@Param("userId") UUID userId);
+
+    @Query("""
             SELECT m
               FROM JobMatch m
              WHERE m.user.id = :userId
@@ -114,6 +148,50 @@ public interface JobMatchRepository extends JpaRepository<JobMatch, UUID>, JpaSp
     List<JobMatch> findUnnotifiedQualifiedMatchesAfter(
             @Param("status") MatchQualificationStatus status,
             @Param("since") Instant since,
+            @Param("afterTime") Instant afterTime,
+            @Param("afterId") UUID afterId,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT COUNT(DISTINCT m.job.id)
+              FROM JobMatch m
+             WHERE m.user.id = :userId
+               AND m.latest = true
+               AND m.stale = false
+               AND m.qualificationStatus = :status
+               AND m.job.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+               AND NOT EXISTS (
+                   SELECT 1 FROM Notification n
+                    WHERE n.jobMatch = m
+               )
+            """)
+    long countUnnotifiedActiveQualifiedForUser(
+            @Param("userId") UUID userId,
+            @Param("status") MatchQualificationStatus status
+    );
+
+    @Query("""
+            SELECT m FROM JobMatch m
+             WHERE m.user.id = :userId
+               AND m.latest = true
+               AND m.stale = false
+               AND m.qualificationStatus = :status
+               AND m.job.status = com.placementpilot.backend.job.entity.JobStatus.ACTIVE
+               AND (
+                   :afterTime IS NULL
+                   OR m.generatedAt < :afterTime
+                   OR (m.generatedAt = :afterTime AND m.id < :afterId)
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM Notification n
+                    WHERE n.jobMatch = m
+               )
+             ORDER BY m.generatedAt DESC, m.id DESC
+            """)
+    List<JobMatch> findUnnotifiedQualifiedMatchesForUserBefore(
+            @Param("userId") UUID userId,
+            @Param("status") MatchQualificationStatus status,
             @Param("afterTime") Instant afterTime,
             @Param("afterId") UUID afterId,
             Pageable pageable

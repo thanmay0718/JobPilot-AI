@@ -36,6 +36,7 @@ public class GreenhouseJobAdapter implements JobSourceAdapter {
     private static final Logger log = LoggerFactory.getLogger(GreenhouseJobAdapter.class);
     static final String API_BASE = "https://boards-api.greenhouse.io/v1/boards/";
     private static final Pattern TENANT_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,200}");
+    private static final Pattern INTERN_WORD_PATTERN = Pattern.compile("\\bintern(ship|s)?\\b");
 
     private final ProviderHttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -91,6 +92,9 @@ public class GreenhouseJobAdapter implements JobSourceAdapter {
                     payloads.add(payload);
                 }
             }
+            log.info("Greenhouse source={} status={} raw={} accepted={} missingIdentity={}",
+                    context.jobSource().getId(), response.statusCode(), jobs.size(), payloads.size(),
+                    jobs.size() - payloads.size());
             return AdapterResult.success(payloads, response.statusCode(), durationMs);
         } catch (SocketTimeoutException ex) {
             return AdapterResult.failure(CollectionErrorCategories.TIMEOUT, null,
@@ -183,7 +187,7 @@ public class GreenhouseJobAdapter implements JobSourceAdapter {
             return null;
         }
         String lower = value.toLowerCase().replace('_', ' ');
-        if (lower.contains("intern")) {
+        if (INTERN_WORD_PATTERN.matcher(lower).find()) {
             return "INTERNSHIP";
         }
         if (lower.contains("contract")) {

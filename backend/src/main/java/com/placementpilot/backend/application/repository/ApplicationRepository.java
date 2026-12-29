@@ -31,6 +31,10 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID>,
 
     List<Application> findByUserId(UUID userId);
 
+    List<Application> findByUserIdAndJobCompanyId(UUID userId, UUID companyId);
+
+    long countByUserIdAndJobCompanyIdAndAppliedAtIsNotNull(UUID userId, UUID companyId);
+
     long countByUserIdAndStatus(UUID userId, ApplicationStatus status);
 
     long countByUserIdAndAppliedAtIsNotNull(UUID userId);

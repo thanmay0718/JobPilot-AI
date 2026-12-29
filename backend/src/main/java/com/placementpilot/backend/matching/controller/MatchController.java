@@ -3,8 +3,12 @@ package com.placementpilot.backend.matching.controller;
 import com.placementpilot.backend.common.response.PageResponseDto;
 import com.placementpilot.backend.job.entity.JobEmploymentType;
 import com.placementpilot.backend.job.entity.WorkMode;
+import com.placementpilot.backend.matching.dto.MatchDtos.FindMyMatchesSummaryResponse;
+import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchAnalysisResponse;
 import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchResponse;
 import com.placementpilot.backend.matching.dto.MatchDtos.MatchJobRequest;
+import com.placementpilot.backend.matching.dto.MatchDtos.MatchReadinessResponse;
+import com.placementpilot.backend.matching.service.AutoMatchingService;
 import com.placementpilot.backend.matching.service.JobMatchingService;
 import com.placementpilot.backend.user.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,9 +43,27 @@ import java.util.UUID;
 public class MatchController {
 
     private final JobMatchingService jobMatchingService;
+    private final AutoMatchingService autoMatchingService;
 
-    public MatchController(JobMatchingService jobMatchingService) {
+    public MatchController(JobMatchingService jobMatchingService, AutoMatchingService autoMatchingService) {
         this.jobMatchingService = jobMatchingService;
+        this.autoMatchingService = autoMatchingService;
+    }
+
+    @GetMapping("/readiness")
+    @Operation(summary = "Return authoritative matching readiness state and counts for the authenticated candidate")
+    public ResponseEntity<MatchReadinessResponse> getReadiness(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(autoMatchingService.getReadinessForUser(principal.getId()));
+    }
+
+    @PostMapping("/find-mine")
+    @Operation(summary = "Evaluate eligible active openings against the authenticated candidate's parsed primary resume")
+    public ResponseEntity<FindMyMatchesSummaryResponse> findMyMatches(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(autoMatchingService.runForUser(principal.getId()));
     }
 
     @PostMapping("/jobs/{jobId}")
@@ -55,6 +77,17 @@ public class MatchController {
         return ResponseEntity.ok(jobMatchingService.scoreJobForUser(principal.getId(), jobId, resumeId));
     }
 
+    @PostMapping("/jobs/{jobId}/analyze")
+    @Operation(summary = "Side-effect-free job-specific analysis using an exact resume version without mutating matches or notifications")
+    public ResponseEntity<JobMatchAnalysisResponse> analyzeJob(
+            @AuthenticationPrincipal CustomUserDetails principal,
+            @PathVariable UUID jobId,
+            @RequestBody(required = false) MatchJobRequest request
+    ) {
+        UUID resumeId = request != null ? request.resumeId() : null;
+        return ResponseEntity.ok(jobMatchingService.analyzeJobWithResume(principal.getId(), jobId, resumeId));
+    }
+
     @GetMapping
     @Operation(summary = "List latest match results for the authenticated candidate with server-side search, filters, and sorting")
     public ResponseEntity<PageResponseDto<JobMatchResponse>> listLatest(
@@ -66,6 +99,7 @@ public class MatchController {
             @RequestParam(required = false) String confidenceLevel,
             @RequestParam(required = false) BigDecimal minScore,
             @RequestParam(required = false, defaultValue = "false") boolean qualifiedOnly,
+            @RequestParam(required = false, defaultValue = "false") boolean belowThresholdOnly,
             @RequestParam(required = false, defaultValue = "false") boolean savedOnly,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant postedAfter,
             @RequestParam(required = false) String sortBy,
@@ -81,6 +115,7 @@ public class MatchController {
                         confidenceLevel,
                         minScore,
                         qualifiedOnly,
+                        belowThresholdOnly,
                         savedOnly,
                         postedAfter,
                         sortBy,

@@ -4,10 +4,14 @@ import com.placementpilot.backend.job.entity.Job;
 import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.job.repository.JobRepository;
 import com.placementpilot.backend.job.service.JobQueryService;
+import com.placementpilot.backend.common.exception.BusinessValidationException;
+import com.placementpilot.backend.common.exception.ResourceConflictException;
 import com.placementpilot.backend.matching.client.AiMatchingClient;
 import com.placementpilot.backend.matching.client.AiMatchingClient.AiMatchResult;
 import com.placementpilot.backend.matching.config.AutoMatchingProperties;
+import com.placementpilot.backend.matching.dto.MatchDtos.FindMyMatchesSummaryResponse;
 import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchResponse;
+import com.placementpilot.backend.matching.dto.MatchDtos.MatchReadinessResponse;
 import com.placementpilot.backend.matching.entity.AutoMatchEvaluation;
 import com.placementpilot.backend.matching.entity.AutoMatchEvaluationStatus;
 import com.placementpilot.backend.matching.entity.JobMatch;
@@ -15,7 +19,13 @@ import com.placementpilot.backend.matching.entity.MatchQualificationStatus;
 import com.placementpilot.backend.matching.repository.AutoMatchEvaluationRepository;
 import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.matching.service.JobMatchingService.PreparedMatchInput;
+import com.placementpilot.backend.profile.entity.Resume;
+import com.placementpilot.backend.profile.entity.ResumeParseStatus;
+import com.placementpilot.backend.profile.repository.ResumeRepository;
 import com.placementpilot.backend.profile.repository.UserProfileRepository;
+import com.placementpilot.backend.skill.entity.JobPreference;
+import com.placementpilot.backend.skill.repository.JobPreferenceRepository;
+import com.placementpilot.backend.application.repository.SavedJobRepository;
 import com.placementpilot.backend.user.entity.AccountStatus;
 import com.placementpilot.backend.user.entity.User;
 import com.placementpilot.backend.user.repository.UserRepository;
@@ -34,6 +44,8 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Automatic job matching engine connecting Task 1.8 eligibility filtering,
@@ -57,6 +69,21 @@ public class AutoMatchingService {
     private final JobMatchingService jobMatchingService;
     private final AiMatchingClient aiMatchingClient;
     private final TransactionTemplate writeTx;
+    private final ConcurrentHashMap<UUID, AtomicBoolean> activeUserRuns = new ConcurrentHashMap<>();
+    private ResumeRepository resumeRepository;
+    private JobPreferenceRepository jobPreferenceRepository;
+    private SavedJobRepository savedJobRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReadinessDependencies(
+            ResumeRepository resumeRepository,
+            JobPreferenceRepository jobPreferenceRepository,
+            SavedJobRepository savedJobRepository
+    ) {
+        this.resumeRepository = resumeRepository;
+        this.jobPreferenceRepository = jobPreferenceRepository;
+        this.savedJobRepository = savedJobRepository;
+    }
 
     public AutoMatchingService(
             AutoMatchingProperties properties,
@@ -195,6 +222,180 @@ public class AutoMatchingService {
                 counters.staleProcessingRecovered,
                 durationMs
         );
+    }
+
+    /**
+     * Authoritative readiness snapshot for the authenticated candidate.
+     * Never falls back to an arbitrary first resume when no primary resume exists.
+     */
+    public MatchReadinessResponse getReadinessForUser(UUID userId) {
+        long activeJobs = jobRepository.countByStatus(JobStatus.ACTIVE);
+        long eligibleJobs = activeJobs > 0
+                ? jobQueryService.findEligibleJobIds(userId, PageRequest.of(0, 1)).getTotalElements()
+                : 0;
+
+        Resume primary = resumeRepository != null
+                ? resumeRepository.findByUserIdAndPrimaryTrue(userId).orElse(null)
+                : null;
+        boolean hasPrimary = primary != null;
+        String parseStatus = primary != null && primary.getParseStatus() != null
+                ? primary.getParseStatus().name()
+                : null;
+
+        long evaluated = jobMatchRepository.countLatestActiveByUserId(userId);
+        long qualified = jobMatchRepository.countActiveQualifiedLatestMatches(userId, MatchQualificationStatus.QUALIFIED);
+        long belowThreshold = jobMatchRepository.countActiveLatestByUserIdAndStatus(userId, MatchQualificationStatus.BELOW_THRESHOLD);
+        long stale = jobMatchRepository.countLatestStaleByUserId(userId);
+        long saved = savedJobRepository != null ? savedJobRepository.countByUserId(userId) : 0;
+
+        Integer minThreshold = null;
+        if (jobPreferenceRepository != null) {
+            JobPreference pref = jobPreferenceRepository.findByUserId(userId).orElse(null);
+            if (pref != null && pref.getMinMatchScore() != null) {
+                minThreshold = pref.getMinMatchScore().intValue();
+            }
+        }
+        if (minThreshold == null) {
+            minThreshold = properties.getDefaultMinMatchScore();
+        }
+
+        boolean aiConfigured = aiMatchingClient.isConfigured();
+        boolean aiHealthy = aiConfigured && aiMatchingClient.isHealthy();
+        boolean inProgress = isUserRunInProgress(userId);
+
+        String state;
+        if (inProgress) {
+            state = "MATCHING_IN_PROGRESS";
+        } else if (activeJobs == 0) {
+            state = "NO_ACTIVE_JOBS";
+        } else if (!hasPrimary) {
+            state = "NO_PRIMARY_RESUME";
+        } else if ("FAILED".equalsIgnoreCase(parseStatus)) {
+            state = "RESUME_PARSING_FAILED";
+        } else if (!"PARSED".equalsIgnoreCase(parseStatus)) {
+            state = "RESUME_NOT_PARSED";
+        } else if (!aiHealthy) {
+            state = "AI_SERVICE_UNAVAILABLE";
+        } else if (evaluated == 0) {
+            state = "MATCHING_NOT_STARTED";
+        } else if (qualified == 0 && belowThreshold > 0) {
+            state = "BELOW_THRESHOLD";
+        } else {
+            state = "READY";
+        }
+
+        return new MatchReadinessResponse(
+                state,
+                activeJobs,
+                eligibleJobs,
+                hasPrimary,
+                primary != null ? primary.getId() : null,
+                primary != null ? (primary.getDisplayName() != null && !primary.getDisplayName().isBlank()
+                        ? primary.getDisplayName() : primary.getFileName()) : null,
+                parseStatus,
+                evaluated,
+                qualified,
+                belowThreshold,
+                stale,
+                saved,
+                aiConfigured,
+                aiHealthy,
+                inProgress,
+                minThreshold
+        );
+    }
+
+    public boolean isUserRunInProgress(UUID userId) {
+        AtomicBoolean flag = activeUserRuns.get(userId);
+        return flag != null && flag.get();
+    }
+
+    /**
+     * User-triggered, bounded matching strictly for the authenticated candidate using
+     * their actual PARSED primary resume. Prevents concurrent duplicate runs per user
+     * and never dispatches notifications or emails.
+     */
+    public FindMyMatchesSummaryResponse runForUser(UUID userId) {
+        AtomicBoolean guard = activeUserRuns.computeIfAbsent(userId, ignored -> new AtomicBoolean(false));
+        if (!guard.compareAndSet(false, true)) {
+            throw new ResourceConflictException("Matching is already in progress for your account. Please wait a moment.");
+        }
+        long startNanos = System.nanoTime();
+        try {
+            if (resumeRepository != null) {
+                Resume primary = resumeRepository.findByUserIdAndPrimaryTrue(userId).orElse(null);
+                if (primary == null) {
+                    throw new BusinessValidationException("NO_PRIMARY_RESUME: Upload or select your primary resume before finding matches.");
+                }
+                if (primary.getParseStatus() == ResumeParseStatus.FAILED) {
+                    throw new BusinessValidationException("RESUME_PARSING_FAILED: Your primary resume could not be analyzed. Retry parsing to continue.");
+                }
+                if (primary.getParseStatus() != ResumeParseStatus.PARSED) {
+                    throw new BusinessValidationException("RESUME_NOT_PARSED: Parse your primary resume before finding matches.");
+                }
+            }
+
+            if (!aiMatchingClient.isHealthy()) {
+                throw new BusinessValidationException("AI_SERVICE_UNAVAILABLE: Resume matching is temporarily unavailable. Try again later.");
+            }
+
+            int batchSize = Math.max(1, properties.getBatchSize());
+            int maxWork = Math.max(1, properties.getMaxEvaluationsPerRun());
+            int evaluated = 0;
+            int qualified = 0;
+            int belowThreshold = 0;
+            int ineligible = 0;
+            int alreadyCurrent = 0;
+            int failed = 0;
+            int obsoleteDiscarded = 0;
+            int pageIdx = 0;
+
+            while (evaluated < maxWork) {
+                Page<UUID> eligibleJobIds = jobQueryService.findEligibleJobIds(
+                        userId, PageRequest.of(pageIdx, batchSize));
+                if (eligibleJobIds.isEmpty()) {
+                    break;
+                }
+                for (UUID jobId : eligibleJobIds.getContent()) {
+                    if (evaluated >= maxWork) {
+                        break;
+                    }
+                    Counters c = new Counters();
+                    Outcome outcome = evaluatePair(userId, jobId, c);
+                    switch (outcome) {
+                        case CALCULATED -> {
+                            evaluated++;
+                            if (c.qualifiedMatches > 0) {
+                                qualified++;
+                            } else {
+                                Optional<JobMatch> latest = jobMatchRepository.findByUserIdAndJobIdAndLatestTrue(userId, jobId);
+                                if (latest.isPresent() && latest.get().getQualificationStatus() == MatchQualificationStatus.BELOW_THRESHOLD) {
+                                    belowThreshold++;
+                                } else {
+                                    ineligible++;
+                                }
+                            }
+                        }
+                        case SKIPPED_UNCHANGED -> alreadyCurrent++;
+                        case SKIPPED_INELIGIBLE -> ineligible++;
+                        case RETRY_SCHEDULED, FAILED -> failed++;
+                        case OBSOLETE_DISCARDED -> obsoleteDiscarded++;
+                    }
+                }
+                if (!eligibleJobIds.hasNext()) {
+                    break;
+                }
+                pageIdx++;
+            }
+
+            long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            log.info("Manual Find-My-Matches completed userId={} evaluated={} qualified={} belowThreshold={} ineligible={} alreadyCurrent={} failed={} obsolete={} durationMs={}",
+                    userId, evaluated, qualified, belowThreshold, ineligible, alreadyCurrent, failed, obsoleteDiscarded, durationMs);
+            return new FindMyMatchesSummaryResponse(
+                    evaluated, qualified, belowThreshold, ineligible, alreadyCurrent, failed, obsoleteDiscarded, durationMs);
+        } finally {
+            guard.set(false);
+        }
     }
 
     /**

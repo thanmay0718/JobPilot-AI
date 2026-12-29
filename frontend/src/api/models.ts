@@ -337,6 +337,46 @@ export interface JobMatchItem {
   generatedAt: string;
 }
 
+export interface MatchReadinessResponse {
+  state:
+    | 'NO_ACTIVE_JOBS'
+    | 'NO_PRIMARY_RESUME'
+    | 'RESUME_PARSING_FAILED'
+    | 'RESUME_NOT_PARSED'
+    | 'AI_SERVICE_UNAVAILABLE'
+    | 'MATCHING_IN_PROGRESS'
+    | 'MATCHING_NOT_STARTED'
+    | 'BELOW_THRESHOLD'
+    | 'READY'
+    | string;
+  activeJobsCount: number;
+  eligibleJobsCount: number;
+  hasPrimaryResume: boolean;
+  primaryResumeId: string | null;
+  primaryResumeFileName: string | null;
+  primaryResumeParseStatus: string | null;
+  evaluatedMatchesCount: number;
+  qualifiedMatchesCount: number;
+  belowThresholdMatchesCount: number;
+  staleMatchesCount: number;
+  savedMatchesCount: number;
+  aiServiceConfigured: boolean;
+  aiServiceHealthy: boolean;
+  matchingInProgress: boolean;
+  minMatchScoreThreshold: number | null;
+}
+
+export interface FindMyMatchesSummaryResponse {
+  evaluated: number;
+  qualified: number;
+  belowThreshold: number;
+  ineligible: number;
+  alreadyCurrent: number;
+  failed: number;
+  obsoleteDiscarded: number;
+  durationMs: number;
+}
+
 export interface EmailVerificationRequestResult {
   status: string;
   maskedEmail: string;
@@ -601,12 +641,74 @@ export interface OfferRequest {
   notes?: string | null;
 }
 
+export interface NotificationPayload {
+  companyName: string | null;
+  jobTitle: string | null;
+  location: string | null;
+  workMode: string | null;
+  experienceRequirement: string | null;
+  matchScore: number | null;
+  confidenceLevel: string | null;
+  matchedSkills: string[] | null;
+  missingRequiredSkills: string[] | null;
+  missingPreferredSkills: string[] | null;
+  applicationUrl: string | null;
+  jobPublishedAt: string | null;
+}
+
 export interface NotificationItem {
   id: string;
+  jobMatchId?: string | null;
+  jobId?: string | null;
+  notificationType?: 'JOB_MATCH_ALERT' | 'APPLICATION_UPDATE' | 'SYSTEM_ALERT' | string;
   title: string;
   body: string;
   read: boolean;
+  readAt?: string | null;
   createdAt: string;
+  payload?: NotificationPayload | null;
+}
+
+export interface NotificationSummaryResponse {
+  unreadCount: number;
+  totalVisible: number;
+  exceptionalCount: number;
+  strongCount: number;
+  goodCount: number;
+  careerUpdatesCount: number;
+  accountSecurityCount: number;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
+  serverGmailJobAlertsEnabled: boolean;
+  serverGmailDryRun: boolean;
+  autoMatchingEnabled?: boolean;
+  orchestrationEnabled?: boolean;
+  qualifiedMatchesWithoutNotification?: number;
+  digestHourLocal?: number;
+  maxOpeningsPerDigest?: number;
+  maxImmediatePerDay?: number;
+  topSpotlight: NotificationItem | null;
+}
+
+export interface NotificationReconciliationResult {
+  dryRun: boolean;
+  inspected: number;
+  eligibleMissing: number;
+  created: number;
+  alreadyNotified: number;
+  ineligible: number;
+  duplicatesPrevented: number;
+}
+
+export interface NotificationPreferenceDto {
+  timezone: string;
+  emailEnabled: boolean;
+  whatsappEnabled: boolean;
+  inAppEnabled: boolean;
+  immediateEnabled: boolean;
+  minMatchScore: number;
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -913,4 +1015,177 @@ export interface AnalyticsInsightsResponse {
   filters: AnalyticsFilterMeta;
   insights: AnalyticsInsightItem[];
   methodologyNote: string;
+}
+
+export interface JobMatchAnalysisResponse {
+  sideEffectFree: boolean;
+  jobId: string;
+  jobTitle: string;
+  companyName: string;
+  jobStatus: string;
+  location: string | null;
+  workMode: string | null;
+  employmentType: string | null;
+  resumeId: string | null;
+  resumeDisplayName: string | null;
+  resumeVersionNumber: number | null;
+  resumePrimary: boolean;
+  resumeParseStatus: string | null;
+  resumeParseResultId: string | null;
+  algorithmVersion: string;
+  matchScore: number;
+  skillMatchScore: number;
+  roleRelevanceScore: number;
+  dataCompletenessScore: number;
+  confidenceLevel: string;
+  experienceFit: string;
+  locationFit: string;
+  workModeFit: string;
+  graduationFit: string;
+  skills: {
+    matchedRequired: string[];
+    missingRequired: string[];
+    matchedPreferred: string[];
+    missingPreferred: string[];
+  };
+  factors: { factor: string; weight: number | null; status: string; score: number | null; note: string }[];
+  unknownData: string[];
+  candidateSkillSources: string[];
+  explanation: {
+    summary: string;
+    matchedSkillsSummary: string | null;
+    missingSkillsSummary: string | null;
+    eligibilityNotes: string | null;
+  };
+  analyzedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Company Intelligence (Task 1.17.10)
+// ---------------------------------------------------------------------------
+
+export interface CompanyDirectoryItem {
+  id: string;
+  slug: string;
+  name: string;
+  industry: string | null;
+  headquartersLocation: string | null;
+  countryCode: string | null;
+  companySizeCategory: string | null;
+  verificationStatus: string;
+  careersVerificationStatus: string;
+  officialWebsite: string | null;
+  careersUrl: string | null;
+  activeOpenings: number;
+  qualifiedMatches: number;
+  analyzedJobsCount: number;
+  bestMatchScore: number | null;
+  previouslyApplied: boolean;
+  savedJobsCount: number;
+  roleTags: string[];
+  recommendationReasons: string[];
+  latestPostedAt: string | null;
+}
+
+export interface CompanyDirectoryResponse {
+  summary: {
+    totalVerifiedCompanies: number;
+    companiesWithOpenings: number;
+    companiesWithQualifiedMatches: number;
+    companiesPreviouslyApplied: number;
+  };
+  content: CompanyDirectoryItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+export interface CompanyDetailResponse {
+  id: string;
+  slug: string;
+  name: string;
+  industry: string | null;
+  description: string | null;
+  headquartersLocation: string | null;
+  countryCode: string | null;
+  companySizeCategory: string | null;
+  verificationStatus: string;
+  lastVerifiedAt: string | null;
+  officialWebsite: string | null;
+  careersUrl: string | null;
+  careersVerificationStatus: string;
+  activeOpenings: number;
+  analyzedJobsCount: number;
+  qualifiedMatches: number;
+  belowThresholdMatches: number;
+  bestMatchScore: number | null;
+  averageMatchScore: number | null;
+  savedJobsCount: number;
+  submittedApplicationsCount: number;
+  previouslyApplied: boolean;
+  roleTags: string[];
+  activeLocations: string[];
+  recommendationReasons: string[];
+}
+
+export interface CompanySkillItem {
+  skillKey: string;
+  skillName: string;
+  requiredInJobs: number;
+  preferredInJobs: number;
+  matchedInJobs: number;
+  missingRequiredInJobs: number;
+  jobIds: string[];
+}
+
+export interface CompanyInsightsResponse {
+  companyId: string;
+  companyName: string;
+  activeOpenings: number;
+  analyzedJobsCount: number;
+  qualifiedMatches: number;
+  belowThresholdMatches: number;
+  bestMatchScore: number | null;
+  averageMatchScore: number | null;
+  requiredSkills: CompanySkillItem[];
+  preferredSkills: CompanySkillItem[];
+  missingRequiredSkills: CompanySkillItem[];
+  methodologyNote: string;
+}
+
+export interface CompanyHistoryResponse {
+  companyId: string;
+  companyName: string;
+  totalSubmitted: number;
+  savedJobsCount: number;
+  activeApplications: number;
+  interviewMilestones: number;
+  offersReceived: number;
+  rejections: number;
+  withdrawals: number;
+  lastActivityAt: string | null;
+  applications: {
+    applicationId: string;
+    jobId: string;
+    jobTitle: string;
+    status: string;
+    appliedAt: string | null;
+    updatedAt: string | null;
+    snapshotMatchScore: number | null;
+    snapshotResumeName: string | null;
+    followUpDate: string | null;
+  }[];
+  methodologyNote: string;
+}
+
+export interface CompanyFilterOptionsResponse {
+  industries: string[];
+  sizeCategories: string[];
+  headquartersLocations: string[];
+  employmentTypes: string[];
+  workModes: string[];
 }

@@ -107,7 +107,11 @@ public class JobDeduplicationService {
                     boolean employmentCompatible = candidate.getEmploymentType() == normalized.employmentType()
                             || candidate.getEmploymentType() == JobEmploymentType.UNKNOWN
                             || normalized.employmentType() == JobEmploymentType.UNKNOWN;
-                    return locationOverlap && employmentCompatible;
+                    // Exact source IDs and canonical URLs were checked above. Two distinct
+                    // postings on one board can share the same title, city and contract.
+                    return locationOverlap && employmentCompatible
+                            && !jobSourceRecordRepository.existsByJobIdAndJobSourceId(
+                                    candidate.getId(), jobSource.getId());
                 })
                 .toList();
 
@@ -121,7 +125,7 @@ public class JobDeduplicationService {
 
         // Conflicting secondary evidence: never merge silently — flag and keep separate.
         String evidence = "fingerprint candidates=" + candidateIds(activeCandidates)
-                + ";locationsOverlap=false;"
+                + ";noCompatibleCrossSourceCandidate=true;"
                 + "employmentCompatible="
                 + activeCandidates.stream().anyMatch(candidate -> candidate.getEmploymentType() == normalized.employmentType()
                         || candidate.getEmploymentType() == JobEmploymentType.UNKNOWN

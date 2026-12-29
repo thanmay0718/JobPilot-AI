@@ -24,6 +24,7 @@ import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchJobInput;
 import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchLocationInput;
 import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchScorePayload;
 import com.placementpilot.backend.matching.dto.MatchDtos.AiMatchScoreRequest;
+import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchAnalysisResponse;
 import com.placementpilot.backend.matching.dto.MatchDtos.JobMatchResponse;
 import com.placementpilot.backend.matching.dto.MatchDtos.MatchDetailsPayload;
 import com.placementpilot.backend.matching.dto.MatchDtos.MatchExplanationDto;
@@ -189,6 +190,106 @@ public class JobMatchingService {
                     "A concurrent match request is already being processed for this job. Please retry."
             );
         }
+    }
+
+    /**
+     * Side-effect-free job-specific resume analysis.
+     * Calls the real matching engine using the exact requested resume (or primary fallback)
+     * without persisting job_matches, flipping is_latest, mutating primary resume,
+     * marking matches stale, or triggering notifications.
+     */
+    public JobMatchAnalysisResponse analyzeJobWithResume(UUID userId, UUID jobId, UUID requestedResumeId) {
+        record PreviewMeta(
+                PreparedMatchInput prepared,
+                String jobTitle,
+                String companyName,
+                String jobStatus,
+                String formattedLocation,
+                String workMode,
+                String employmentType,
+                UUID resumeId,
+                String resumeDisplayName,
+                Integer resumeVersionNumber,
+                boolean resumePrimary,
+                String resumeParseStatus,
+                UUID resumeParseResultId
+        ) {
+        }
+
+        PreviewMeta meta = readTx.execute(status -> {
+            PreparedMatchInput prepared = prepareMatchInput(userId, jobId, requestedResumeId);
+            Job job = jobRepository.findById(jobId)
+                    .filter(j -> j.getStatus() == JobStatus.ACTIVE)
+                    .orElseThrow(() -> new ResourceNotFoundException("Active job not found."));
+            Resume resume = resolveResumeForUser(userId, requestedResumeId);
+            ResumeParseResult pr = resolveParsedResult(resume);
+            return new PreviewMeta(
+                    prepared,
+                    job.getTitle(),
+                    job.getCompany().getName(),
+                    job.getStatus().name(),
+                    formatJobLocation(job.getId()),
+                    job.getWorkMode() != null ? job.getWorkMode().name() : null,
+                    job.getEmploymentType() != null ? job.getEmploymentType().name() : null,
+                    resume != null ? resume.getId() : null,
+                    resume != null ? (resume.getDisplayName() != null && !resume.getDisplayName().isBlank()
+                            ? resume.getDisplayName() : resume.getFileName()) : null,
+                    resume != null ? resume.getVersionNumber() : null,
+                    resume != null && resume.isPrimary(),
+                    resume != null && resume.getParseStatus() != null ? resume.getParseStatus().name() : "NOT_PARSED",
+                    pr != null ? pr.getId() : null
+            );
+        });
+
+        if (meta == null) {
+            throw new IllegalStateException("Failed to prepare match analysis.");
+        }
+
+        // External AI HTTP call strictly outside any DB transaction.
+        AiMatchResult aiResult = aiMatchingClient.scoreMatch(meta.prepared().aiRequest());
+        if (!aiResult.succeeded()) {
+            log.warn("AI side-effect-free analysis failed jobId={} errorCode={}", jobId, aiResult.errorCode());
+            throw new BusinessValidationException(aiResult.errorCode() + ": " + aiResult.errorSummary());
+        }
+
+        AiMatchScorePayload payload = aiResult.payload();
+        return new JobMatchAnalysisResponse(
+                true,
+                jobId,
+                meta.jobTitle(),
+                meta.companyName(),
+                meta.jobStatus(),
+                meta.formattedLocation(),
+                meta.workMode(),
+                meta.employmentType(),
+                meta.resumeId(),
+                meta.resumeDisplayName(),
+                meta.resumeVersionNumber(),
+                meta.resumePrimary(),
+                meta.resumeParseStatus(),
+                meta.resumeParseResultId(),
+                payload.algorithmVersion(),
+                payload.matchScore(),
+                payload.skillMatchScore(),
+                payload.roleRelevanceScore(),
+                payload.dataCompletenessScore(),
+                payload.confidenceLevel(),
+                payload.experienceFit(),
+                payload.locationFit(),
+                payload.workModeFit(),
+                payload.graduationFit(),
+                payload.skills(),
+                payload.factors(),
+                payload.unknownData(),
+                meta.prepared().skillSources(),
+                new MatchExplanationDto(
+                        payload.summary(),
+                        payload.matchedSkillsSummary(),
+                        payload.missingSkillsSummary(),
+                        payload.eligibilityNotes()
+                ),
+                Instant.now()
+        );
     }
 
     /**
@@ -491,7 +592,7 @@ public class JobMatchingService {
 
     @Transactional(readOnly = true)
     public Page<JobMatchResponse> listLatestMatches(UUID userId, BigDecimal minScore, boolean qualifiedOnly, Pageable pageable) {
-        return listLatestMatches(userId, null, null, null, null, null, minScore, qualifiedOnly, false, null, null, pageable);
+        return listLatestMatches(userId, null, null, null, null, null, minScore, qualifiedOnly, false, false, null, null, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -509,6 +610,26 @@ public class JobMatchingService {
             String sortBy,
             Pageable pageable
     ) {
+        return listLatestMatches(userId, query, location, workMode, employmentType, confidenceLevel,
+                minScore, qualifiedOnly, false, savedOnly, postedAfter, sortBy, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<JobMatchResponse> listLatestMatches(
+            UUID userId,
+            String query,
+            String location,
+            WorkMode workMode,
+            JobEmploymentType employmentType,
+            String confidenceLevel,
+            BigDecimal minScore,
+            boolean qualifiedOnly,
+            boolean belowThresholdOnly,
+            boolean savedOnly,
+            Instant postedAfter,
+            String sortBy,
+            Pageable pageable
+    ) {
         Sort sort = resolveMatchSort(sortBy);
         int pageSize = Math.min(Math.max(1, pageable.getPageSize()), 100);
         Pageable effectivePageable = PageRequest.of(Math.max(0, pageable.getPageNumber()), pageSize, sort);
@@ -521,6 +642,10 @@ public class JobMatchingService {
             if (qualifiedOnly) {
                 predicates.add(cb.isFalse(root.get("stale")));
                 predicates.add(cb.equal(root.get("qualificationStatus"), MatchQualificationStatus.QUALIFIED));
+                predicates.add(cb.equal(root.get("job").get("status"), JobStatus.ACTIVE));
+            } else if (belowThresholdOnly) {
+                predicates.add(cb.isFalse(root.get("stale")));
+                predicates.add(cb.equal(root.get("qualificationStatus"), MatchQualificationStatus.BELOW_THRESHOLD));
                 predicates.add(cb.equal(root.get("job").get("status"), JobStatus.ACTIVE));
             }
             if (minScore != null) {

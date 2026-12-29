@@ -1,6 +1,7 @@
 package com.placementpilot.backend.job.collection.scheduler;
 
 import com.placementpilot.backend.company.entity.AtsPlatform;
+import com.placementpilot.backend.job.entity.JobSourceRecord;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -20,6 +21,32 @@ import java.util.Set;
 @Setter
 @ConfigurationProperties(prefix = "app.discovery.collection")
 public class JobCollectionProperties {
+    private static final Set<String> PILOT = Set.of(
+            "GREENHOUSE_GROWW", "GREENHOUSE_GLEANWORK", "ASHBY_AIPRISE",
+            "ASHBY_COMMURE", "ASHBY_HEADOUT", "ASHBY_SARVAM");
+    private boolean discoveryOnly;
+
+    public boolean restricted() {
+        return discoveryOnly || restrictToAllowedSources || (allowedSourceCodes != null && !allowedSourceCodes.isEmpty());
+    }
+
+    public boolean validPilot() {
+        return restrictToAllowedSources && PILOT.equals(allowedSourceCodes);
+    }
+
+    public boolean allows(String code) {
+        return !restricted() || (validPilot() && code != null && PILOT.contains(code));
+    }
+
+    public boolean matchesPilotTenant(String code, AtsPlatform platform, String tenant) {
+        return validPilot() && platform != null && tenant != null && code != null && PILOT.contains(code)
+                && code.equals(platform.name() + "_" + tenant.toUpperCase(java.util.Locale.ROOT));
+    }
+
+    public boolean ownsAllSources(List<JobSourceRecord> records) {
+        return !records.isEmpty() && records.stream().allMatch(record ->
+                record.getJobSource() != null && allows(record.getJobSource().getSourceCode()));
+    }
 
     /**
      * Master switch for periodic background collection. Disabled by default so tests and
@@ -80,6 +107,18 @@ public class JobCollectionProperties {
             AtsPlatform.LEVER,
             AtsPlatform.ASHBY
     );
+
+    /**
+     * When true, scheduled collection fails closed to {@link #allowedSourceCodes} only.
+     * Any enabled source outside the allowlist is skipped.
+     */
+    private boolean restrictToAllowedSources = false;
+
+    /**
+     * Explicit stable {@code job_sources.source_code} allowlist used when
+     * {@link #restrictToAllowedSources} is true (or non-empty).
+     */
+    private Set<String> allowedSourceCodes = new java.util.LinkedHashSet<>();
 
     /**
      * Per-provider overrides keyed by provider code (e.g., GREENHOUSE, LEVER, ASHBY).

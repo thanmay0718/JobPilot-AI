@@ -21,6 +21,8 @@ public interface JobSourceRecordRepository extends JpaRepository<JobSourceRecord
 
     List<JobSourceRecord> findByJobId(UUID jobId);
 
+    boolean existsByJobIdAndJobSourceId(UUID jobId, UUID jobSourceId);
+
     List<JobSourceRecord> findByCollectionRunId(UUID collectionRunId);
 
     Page<JobSourceRecord> findByDedupDecisionInOrderByCollectedAtDesc(

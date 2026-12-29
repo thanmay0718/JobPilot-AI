@@ -35,6 +35,11 @@ public class GmailProperties {
     private int leaseTimeoutMinutes = 5;
     private int connectTimeoutMs = 3000;
     private int readTimeoutMs = 15000;
+    private int maxImmediatePerDay = 2;
+    private int maxDigestsPerDay = 1;
+    private int maxOpeningsPerDigest = 5;
+    private int immediateMinMatchScore = 90;
+    private int digestHourLocal = 9;
     private List<String> recipientAllowlist = new ArrayList<>();
 
     public void validateForLiveMode() {
@@ -99,6 +104,16 @@ public class GmailProperties {
     public void setConnectTimeoutMs(int connectTimeoutMs) { this.connectTimeoutMs = connectTimeoutMs; }
     public int getReadTimeoutMs() { return readTimeoutMs; }
     public void setReadTimeoutMs(int readTimeoutMs) { this.readTimeoutMs = readTimeoutMs; }
+    public int getMaxImmediatePerDay() { return maxImmediatePerDay; }
+    public void setMaxImmediatePerDay(int maxImmediatePerDay) { this.maxImmediatePerDay = maxImmediatePerDay; }
+    public int getMaxDigestsPerDay() { return maxDigestsPerDay; }
+    public void setMaxDigestsPerDay(int maxDigestsPerDay) { this.maxDigestsPerDay = maxDigestsPerDay; }
+    public int getMaxOpeningsPerDigest() { return maxOpeningsPerDigest; }
+    public void setMaxOpeningsPerDigest(int maxOpeningsPerDigest) { this.maxOpeningsPerDigest = maxOpeningsPerDigest; }
+    public int getImmediateMinMatchScore() { return immediateMinMatchScore; }
+    public void setImmediateMinMatchScore(int immediateMinMatchScore) { this.immediateMinMatchScore = immediateMinMatchScore; }
+    public int getDigestHourLocal() { return digestHourLocal; }
+    public void setDigestHourLocal(int digestHourLocal) { this.digestHourLocal = digestHourLocal; }
     public List<String> getRecipientAllowlist() { return recipientAllowlist; }
     public void setRecipientAllowlist(List<String> recipientAllowlist) {
         this.recipientAllowlist = recipientAllowlist == null ? new ArrayList<>() : recipientAllowlist;

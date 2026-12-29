@@ -40,7 +40,7 @@ Documented in full in [RESUME_INTELLIGENCE_GAP_AUDIT.md](RESUME_INTELLIGENCE_GAP
 | `npm --prefix frontend run build` | `BUILD VERIFIED` | `built in 3.18s` — initial JS `328.42 kB` (`96.75 kB` gzip), `AnalyticsPage` lazy `42.57 kB` (`10.16 kB` gzip) |
 | `node --experimental-strip-types --test` | `UNIT TEST VERIFIED` | `16/16 passed` (`376.16 ms`) |
 | `python -m pytest ai-service -v` | `UNIT TEST VERIFIED` | `17 passed in 2.64s` |
-| Full `mvn -f backend/pom.xml test` | `INTEGRATION VERIFIED` | `220` tests (`219` passed, `1` outdated assertion in `CareerAnalyticsIntegrationTest:248` expecting old `totalRounds=2` instead of corrected `1`, `0` errors, `2` skipped, `03:41 min`) — `[PERF H2] 1000-app overview executed in 1078 ms` |
+| Full `mvn -f backend/pom.xml test` | `INTEGRATION VERIFIED` | `220` tests (`217` passed, `1` failure in `CareerAnalyticsIntegrationTest:248` expecting old `totalRounds=2` instead of corrected `1`, `0` errors, `2` skipped, `03:41 min`) — `[PERF H2] 1000-app overview executed in 1078 ms` *(Note: corrected arithmetic from earlier typo `219 passed`; `220 - 1 - 0 - 2 = 217`)* |
 | Re-run after updating assertion | `INTEGRATION VERIFIED` | `CareerAnalyticsIntegrationTest` + `CareerAnalyticsAccuracyAndScaleIntegrationTest`: **`7/7 passed`** (`0` failures, `0` errors, `49.134 s`, `BUILD SUCCESS`; `[PERF H2] 1000-app overview executed in 407 ms`) |
 | `git diff --check` | `PASS` | Clean |
 | Authenticated Analytics tab screenshots | `NOT RUN` | Requires interactive sign-in with an isolated synthetic account |

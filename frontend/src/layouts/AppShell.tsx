@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../components/ui/Button';
 import {
-  BellIcon,
   CloseIcon,
   JobPilotMark,
   MenuIcon,
@@ -9,6 +8,7 @@ import {
   SearchIcon,
   SidebarToggleIcon,
 } from '../components/ui/Icons';
+import { NotificationBellDropdown } from '../components/ui/NotificationBellDropdown';
 import { Dropdown } from '../components/ui/Overlays';
 import { Avatar } from '../components/ui/Primitives';
 import { NAV_ITEMS, type NavRouteId } from '../types/navigation';
@@ -187,14 +187,10 @@ export function AppShell({
               <span className="jp-kbd">Ctrl K</span>
             </button>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Notifications"
-              onClick={() => onSelectRoute('notifications')}
-            >
-              <BellIcon size={17} />
-            </Button>
+            <NotificationBellDropdown
+              onViewAll={() => onSelectRoute('notifications')}
+              onOpenPreferences={() => onSelectRoute('notifications')}
+            />
 
             <Dropdown
               label="Account menu"

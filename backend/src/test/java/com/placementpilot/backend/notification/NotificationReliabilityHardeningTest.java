@@ -335,6 +335,8 @@ class NotificationReliabilityHardeningTest {
         company.setOfficialWebsite("https://rh-" + suffix + ".example.com");
         company.setNormalizedDomain("rh-" + suffix + ".example.com");
         company.setCareersUrl("https://rh-" + suffix + ".example.com/careers");
+        company.setActive(true);
+        company.setVerificationStatus(com.placementpilot.backend.company.entity.CompanyVerificationStatus.VERIFIED);
         company.setHeadquartersLocation("Hyderabad, India");
         company.setIndustry(CompanyIndustry.PRODUCT_TECH);
         company.setCompanySizeCategory(CompanySizeCategory.MID_SIZE);

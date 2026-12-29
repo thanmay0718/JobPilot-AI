@@ -327,6 +327,8 @@ class NotificationOrchestrationIntegrationTest {
         company.setOfficialWebsite("https://nc-" + suffix + ".example.com");
         company.setNormalizedDomain("nc-" + suffix + ".example.com");
         company.setCareersUrl("https://nc-" + suffix + ".example.com/careers");
+        company.setActive(true);
+        company.setVerificationStatus(com.placementpilot.backend.company.entity.CompanyVerificationStatus.VERIFIED);
         company.setHeadquartersLocation("Hyderabad, India");
         company.setIndustry(CompanyIndustry.PRODUCT_TECH);
         company.setCompanySizeCategory(CompanySizeCategory.MID_SIZE);

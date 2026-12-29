@@ -12,6 +12,7 @@ import type {
   EducationResponse,
   EmailVerificationRequestResult,
   EligibleJobItem,
+  FindMyMatchesSummaryResponse,
   FullProfileResponse,
   InterviewRoundItem,
   JobMatchItem,
@@ -19,6 +20,7 @@ import type {
   JobPreferencesResponse,
   LoginRequest,
   MarkAppliedRequest,
+  MatchReadinessResponse,
   NotificationItem,
   OfferItem,
   OfferRequest,
@@ -134,6 +136,7 @@ export interface MatchSearchParams {
   confidenceLevel?: string;
   minScore?: number | null;
   qualifiedOnly?: boolean;
+  belowThresholdOnly?: boolean;
   savedOnly?: boolean;
   postedAfter?: string;
   sortBy?: 'score_desc' | 'posted_desc' | 'matched_desc' | 'company_asc';
@@ -142,6 +145,12 @@ export interface MatchSearchParams {
 }
 
 export const matchesApi = {
+  readiness: () => apiRequest<MatchReadinessResponse>('/api/v1/matches/readiness'),
+  findMyMatches: () =>
+    apiRequest<FindMyMatchesSummaryResponse>('/api/v1/matches/find-mine', {
+      method: 'POST',
+      timeoutMs: 180000,
+    }),
   listLatest: (size = 6, qualifiedOnly = false) =>
     apiRequest<PageResponse<JobMatchItem>>(
       `/api/v1/matches?size=${size}${qualifiedOnly ? '&qualifiedOnly=true' : ''}`
@@ -155,6 +164,7 @@ export const matchesApi = {
     if (params.confidenceLevel) qs.set('confidenceLevel', params.confidenceLevel);
     if (params.minScore != null) qs.set('minScore', String(params.minScore));
     if (params.qualifiedOnly) qs.set('qualifiedOnly', 'true');
+    if (params.belowThresholdOnly) qs.set('belowThresholdOnly', 'true');
     if (params.savedOnly) qs.set('savedOnly', 'true');
     if (params.postedAfter) qs.set('postedAfter', params.postedAfter);
     if (params.sortBy) qs.set('sortBy', params.sortBy);
@@ -164,6 +174,11 @@ export const matchesApi = {
   },
   rescoreJob: (jobId: string, resumeId?: string | null) =>
     apiRequest<JobMatchItem>(`/api/v1/matches/jobs/${jobId}`, {
+      method: 'POST',
+      body: resumeId ? { resumeId } : {},
+    }),
+  analyzeJob: (jobId: string, resumeId?: string | null) =>
+    apiRequest<import('./models').JobMatchAnalysisResponse>(`/api/v1/matches/jobs/${jobId}/analyze`, {
       method: 'POST',
       body: resumeId ? { resumeId } : {},
     }),
@@ -276,6 +291,7 @@ export const savedJobsApi = {
 
 export interface JobSearchParams {
   q?: string;
+  companyId?: string;
   location?: string;
   roleCategories?: string[];
   employmentType?: string;
@@ -291,6 +307,7 @@ export const jobsApi = {
   search: (params: JobSearchParams) => {
     const qs = new URLSearchParams();
     if (params.q?.trim()) qs.set('q', params.q.trim());
+    if (params.companyId?.trim()) qs.set('companyId', params.companyId.trim());
     if (params.location?.trim()) qs.set('location', params.location.trim());
     if (params.roleCategories?.length) {
       params.roleCategories.forEach((rc) => qs.append('roleCategories', rc));
@@ -302,6 +319,7 @@ export const jobsApi = {
     qs.set('page', String(params.page ?? 0));
     qs.set('size', String(params.size ?? 12));
     if (params.sort) qs.set('sort', params.sort);
+    if (params.sort) qs.append('sort', 'id,asc');
     return apiRequest<PageResponse<PublicJobSummaryItem>>(`/api/v1/jobs?${qs.toString()}`);
   },
   eligible: (page = 0, size = 12) =>
@@ -309,11 +327,44 @@ export const jobsApi = {
   getById: (jobId: string) => apiRequest<PublicJobDetailItem>(`/api/v1/jobs/${jobId}`),
 };
 
+export interface NotificationListParams {
+  unreadOnly?: boolean;
+  category?: 'ALL' | 'BEST_MATCHES' | 'CLOSING_SOON' | 'CAREER_UPDATES' | 'ACCOUNT_SECURITY' | string;
+  q?: string;
+  page?: number;
+  size?: number;
+}
+
 export const notificationsApi = {
   list: (size = 8) => apiRequest<PageResponse<NotificationItem>>(`/api/v1/notifications?size=${size}`),
+  search: (params: NotificationListParams = {}) => {
+    const qs = new URLSearchParams();
+    if (params.unreadOnly !== undefined) qs.set('unreadOnly', String(params.unreadOnly));
+    if (params.category && params.category !== 'ALL') qs.set('category', params.category);
+    if (params.q?.trim()) qs.set('q', params.q.trim());
+    qs.set('page', String(params.page ?? 0));
+    qs.set('size', String(Math.min(Math.max(1, params.size ?? 20), 100)));
+    return apiRequest<PageResponse<NotificationItem>>(`/api/v1/notifications?${qs.toString()}`);
+  },
+  summary: () =>
+    apiRequest<import('./models').NotificationSummaryResponse>('/api/v1/notifications/summary'),
+  reconcilePreview: () =>
+    apiRequest<import('./models').NotificationReconciliationResult>('/api/v1/notifications/reconcile/preview'),
+  reconcile: () =>
+    apiRequest<import('./models').NotificationReconciliationResult>('/api/v1/notifications/reconcile', {
+      method: 'POST',
+    }),
   unreadCount: () => apiRequest<{ unreadCount: number }>('/api/v1/notifications/unread-count'),
+  getById: (id: string) => apiRequest<NotificationItem>(`/api/v1/notifications/${id}`),
   markRead: (id: string) => apiRequest<NotificationItem>(`/api/v1/notifications/${id}/read`, { method: 'PATCH' }),
-  markAllRead: () => apiRequest<{ updatedCount: number }>('/api/v1/notifications/read-all', { method: 'PATCH' }),
+  markAllRead: () => apiRequest<{ markedCount: number }>('/api/v1/notifications/read-all', { method: 'PATCH' }),
+  getPreferences: () =>
+    apiRequest<import('./models').NotificationPreferenceDto>('/api/v1/notifications/preferences'),
+  updatePreferences: (body: import('./models').NotificationPreferenceDto) =>
+    apiRequest<import('./models').NotificationPreferenceDto>('/api/v1/notifications/preferences', {
+      method: 'PUT',
+      body,
+    }),
 };
 
 export const analyticsApi = {
@@ -331,4 +382,17 @@ export const analyticsApi = {
     apiRequest<import('./models').AnalyticsCompaniesResponse>(`/api/v1/analytics/companies?${queryString}`),
   insights: (queryString: string) =>
     apiRequest<import('./models').AnalyticsInsightsResponse>(`/api/v1/analytics/insights?${queryString}`),
+};
+
+export const companiesApi = {
+  list: (queryString: string) =>
+    apiRequest<import('./models').CompanyDirectoryResponse>(`/api/v1/companies?${queryString}`),
+  filters: () =>
+    apiRequest<import('./models').CompanyFilterOptionsResponse>('/api/v1/companies/filters'),
+  detail: (companyId: string) =>
+    apiRequest<import('./models').CompanyDetailResponse>(`/api/v1/companies/${companyId}`),
+  insights: (companyId: string) =>
+    apiRequest<import('./models').CompanyInsightsResponse>(`/api/v1/companies/${companyId}/insights`),
+  history: (companyId: string) =>
+    apiRequest<import('./models').CompanyHistoryResponse>(`/api/v1/companies/${companyId}/history`),
 };

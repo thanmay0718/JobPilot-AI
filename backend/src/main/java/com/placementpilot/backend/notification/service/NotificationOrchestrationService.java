@@ -14,6 +14,7 @@ import com.placementpilot.backend.matching.repository.JobMatchRepository;
 import com.placementpilot.backend.matching.repository.MatchExplanationRepository;
 import com.placementpilot.backend.notification.config.NotificationOrchestrationProperties;
 import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationRunSummary;
+import com.placementpilot.backend.notification.dto.NotificationDtos.ReconciliationResult;
 import com.placementpilot.backend.notification.entity.DeliveryStatus;
 import com.placementpilot.backend.notification.entity.Notification;
 import com.placementpilot.backend.notification.entity.NotificationChannel;
@@ -207,6 +208,128 @@ public class NotificationOrchestrationService {
                 c.failedAttempts,
                 durationMs
         );
+    }
+
+    /**
+     * Bounded, idempotent reconciliation for a single candidate's existing qualified
+     * recommendations that do not yet have a logical notification.
+     *
+     * <p>Historical recovery strictly creates <b>in-app notifications only</b> (never
+     * floods Gmail). Supports {@code dryRun=true} to preview counts safely.</p>
+     */
+    public ReconciliationResult reconcileForUser(UUID userId, boolean dryRun) {
+        return reconcileForUser(userId, dryRun, Instant.now(), 200);
+    }
+
+    public ReconciliationResult reconcileForUser(UUID userId, boolean dryRun, Instant now, int maxToProcess) {
+        int limit = Math.max(1, Math.min(maxToProcess, 500));
+        int batchSize = 50;
+        int inspected = 0;
+        int eligibleMissing = 0;
+        int created = 0;
+        int alreadyNotified = 0;
+        int ineligible = 0;
+        int duplicatesPrevented = 0;
+
+        Instant cursorTime = null;
+        UUID cursorId = null;
+
+        while (inspected < limit) {
+            List<JobMatch> batch = jobMatchRepository.findUnnotifiedQualifiedMatchesForUserBefore(
+                    userId,
+                    MatchQualificationStatus.QUALIFIED,
+                    cursorTime,
+                    cursorId,
+                    PageRequest.of(0, Math.min(batchSize, limit - inspected))
+            );
+            if (batch.isEmpty()) {
+                break;
+            }
+            for (JobMatch match : batch) {
+                cursorTime = match.getGeneratedAt();
+                cursorId = match.getId();
+                inspected++;
+                try {
+                    if (dryRun) {
+                        NotificationDecisionReason reason = requiresNewTx.execute(status -> {
+                            JobMatch m = jobMatchRepository.findById(match.getId()).orElse(null);
+                            if (m == null) {
+                                return NotificationDecisionReason.INSUFFICIENT_DATA;
+                            }
+                            NotificationPreference pref = preferenceRepository.findByUserId(userId).orElse(null);
+                            return eligibilityService.evaluate(m, m.getUser(), m.getJob(), pref, now).reason();
+                        });
+                        if (reason == NotificationDecisionReason.ELIGIBLE) {
+                            eligibleMissing++;
+                        } else if (reason == NotificationDecisionReason.ALREADY_NOTIFIED) {
+                            alreadyNotified++;
+                        } else {
+                            ineligible++;
+                        }
+                    } else {
+                        NotificationDecisionReason reason = processInAppOnlyForReconcile(match.getId(), now);
+                        if (reason == NotificationDecisionReason.ELIGIBLE) {
+                            eligibleMissing++;
+                            created++;
+                        } else if (reason == NotificationDecisionReason.ALREADY_NOTIFIED) {
+                            alreadyNotified++;
+                        } else {
+                            ineligible++;
+                        }
+                    }
+                } catch (DataIntegrityViolationException ex) {
+                    if (isDuplicateConstraintViolation(ex)) {
+                        duplicatesPrevented++;
+                    } else {
+                        ineligible++;
+                    }
+                }
+            }
+            if (batch.size() < batchSize) {
+                break;
+            }
+        }
+
+        return new ReconciliationResult(dryRun, inspected, eligibleMissing, created, alreadyNotified, ineligible, duplicatesPrevented);
+    }
+
+    private NotificationDecisionReason processInAppOnlyForReconcile(UUID matchId, Instant now) {
+        return requiresNewTx.execute(status -> {
+            JobMatch match = jobMatchRepository.findById(matchId).orElse(null);
+            if (match == null) {
+                return NotificationDecisionReason.INSUFFICIENT_DATA;
+            }
+            User user = match.getUser();
+            Job job = match.getJob();
+            NotificationPreference pref = preferenceRepository.findByUserId(user.getId()).orElse(null);
+            EligibilityDecision decision = eligibilityService.evaluate(match, user, job, pref, now);
+            if (!decision.eligible()) {
+                return decision.reason();
+            }
+            if (!decision.enabledChannels().contains(NotificationChannel.IN_APP)) {
+                return NotificationDecisionReason.CHANNEL_DISABLED;
+            }
+            MatchExplanation explanation = matchExplanationRepository.findByJobMatchId(match.getId()).orElse(null);
+            MatchDetailsPayload details = explanation != null
+                    ? readJson(explanation.getDetailsJson(), MatchDetailsPayload.class)
+                    : null;
+            List<JobLocation> locations = jobLocationRepository.findByJobId(job.getId());
+            BuiltNotification built = contentBuilder.build(match, job, locations, explanation, details);
+
+            Notification notification = new Notification();
+            notification.setUser(user);
+            notification.setJobMatch(match);
+            notification.setJob(job);
+            notification.setNotificationType(NotificationType.JOB_MATCH_ALERT);
+            notification.setTitle(built.title());
+            notification.setBody(built.body());
+            notification.setRead(false);
+            notification.setInAppVisible(true);
+            notification.setIdempotencyKey(decision.idempotencyKey());
+            notification.setPayloadJson(writeJson(built.payload()));
+            notificationRepository.saveAndFlush(notification);
+            return NotificationDecisionReason.ELIGIBLE;
+        });
     }
 
     /**

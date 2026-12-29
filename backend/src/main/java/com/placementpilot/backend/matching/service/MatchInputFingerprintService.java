@@ -23,6 +23,8 @@ import java.util.UUID;
 @Service
 public class MatchInputFingerprintService {
 
+    public static final String RULES_VERSION = "r2-role-elig-skills";
+
     public String computeFingerprint(
             UUID userId,
             UUID jobId,
@@ -33,7 +35,7 @@ public class MatchInputFingerprintService {
             AiMatchScoreRequest request
     ) {
         StringBuilder sb = new StringBuilder(512);
-        sb.append("v=1");
+        sb.append("v=2|rules=").append(RULES_VERSION);
         appendField(sb, "user", userId);
         appendField(sb, "job", jobId);
         appendField(sb, "resume", resumeId);

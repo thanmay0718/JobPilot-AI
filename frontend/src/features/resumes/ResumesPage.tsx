@@ -13,8 +13,13 @@ import {
   evaluateAtsReadability,
   evaluateResumeHealth,
 } from './resumeIntelligenceUtils';
+import {
+  BulletCoachPanel,
+  JobSpecificAnalysisPanel,
+  SkillEvidencePanel,
+} from './ResumeIntelligencePanels';
 
-type ResumeTab = 'overview' | 'library' | 'analysis' | 'compare' | 'improvements';
+type ResumeTab = 'overview' | 'library' | 'analysis' | 'jobAnalysis' | 'skillEvidence' | 'coach' | 'compare' | 'improvements';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -44,11 +49,21 @@ function parseStatusTone(status: string): 'positive' | 'warning' | 'negative' | 
 }
 
 export function ResumesPage({
+  initialJobId,
+  onClearInitialJob,
   onNotify,
 }: {
+  initialJobId?: string | null;
+  onClearInitialJob?: () => void;
   onNotify: (text: string, tone?: 'default' | 'positive' | 'warning' | 'negative') => void;
 }) {
-  const [tab, setTab] = useState<ResumeTab>('overview');
+  const [tab, setTab] = useState<ResumeTab>(initialJobId ? 'jobAnalysis' : 'overview');
+
+  useEffect(() => {
+    if (initialJobId) {
+      setTab('jobAnalysis');
+    }
+  }, [initialJobId]);
   const [resumes, setResumes] = useState<ResumeResponse[]>([]);
   const [parsedMap, setParsedMap] = useState<Record<string, ResumeParseResponse | null>>({});
   const [loading, setLoading] = useState(true);
@@ -397,6 +412,9 @@ export function ResumesPage({
             { value: 'overview', label: 'Overview' },
             { value: 'library', label: 'My Resumes' },
             { value: 'analysis', label: 'Analysis & ATS' },
+            { value: 'jobAnalysis', label: 'Job Analysis' },
+            { value: 'skillEvidence', label: 'Skill Evidence' },
+            { value: 'coach', label: 'Coach' },
             { value: 'compare', label: 'Compare' },
             { value: 'improvements', label: 'Improvements' },
           ]}
@@ -417,6 +435,21 @@ export function ResumesPage({
           actionLabel="Upload resume"
           onAction={() => fileInputRef.current?.click()}
         />
+      ) : tab === 'jobAnalysis' ? (
+        <JobSpecificAnalysisPanel
+          resumes={resumes}
+          selectedId={selectedId || primaryResume?.id || resumes[0]?.id || ''}
+          onSelectResume={setSelectedId}
+          initialJobId={initialJobId}
+          onNotify={(msg, tone) => {
+            onNotify(msg, tone);
+            onClearInitialJob?.();
+          }}
+        />
+      ) : tab === 'skillEvidence' ? (
+        <SkillEvidencePanel parsed={activeParsed} onNotify={onNotify} />
+      ) : tab === 'coach' ? (
+        <BulletCoachPanel parsed={activeParsed} onNotify={onNotify} />
       ) : tab === 'overview' ? (
         <TiltCard className="jp-card jp-card--elevated">
           <div style={{ padding: 24 }}>

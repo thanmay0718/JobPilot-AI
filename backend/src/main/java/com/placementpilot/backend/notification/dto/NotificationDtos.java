@@ -88,6 +88,39 @@ public final class NotificationDtos {
     public record MarkAllReadResponse(int markedCount) {
     }
 
+    public record NotificationSummaryResponse(
+            long unreadCount,
+            long totalVisible,
+            long exceptionalCount,
+            long strongCount,
+            long goodCount,
+            long careerUpdatesCount,
+            long accountSecurityCount,
+            boolean inAppEnabled,
+            boolean emailEnabled,
+            boolean serverGmailJobAlertsEnabled,
+            boolean serverGmailDryRun,
+            boolean autoMatchingEnabled,
+            boolean orchestrationEnabled,
+            long qualifiedMatchesWithoutNotification,
+            int digestHourLocal,
+            int maxOpeningsPerDigest,
+            int maxImmediatePerDay,
+            NotificationResponse topSpotlight
+    ) {
+    }
+
+    public record ReconciliationResult(
+            boolean dryRun,
+            int inspected,
+            int eligibleMissing,
+            int created,
+            int alreadyNotified,
+            int ineligible,
+            int duplicatesPrevented
+    ) {
+    }
+
     public record NotificationRunSummary(
             int qualifiedMatchesInspected,
             int eligibleNotifications,

@@ -1,0 +1,45 @@
+.ja {
+  background: #101114; border: 1px solid #292c33; border-radius: 22px; overflow: hidden;
+  color: #f4f6fa; font-size: 14px; padding: clamp(14px, 2vw, 26px); margin-bottom: 22px;
+}
+.ja header,.ja footer,.ja-tools {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ja h3 {font-size:22px;letter-spacing:-.6px;margin:0}
+.ja p {color:#a1a9b7;font-size:13px;margin:6px 0 0;line-height:1.5}
+.ja button,.ja input,.ja select {
+  color:inherit;background:#191c22;border:1px solid #343944;border-radius:10px;padding:10px 14px;
+  font:inherit;max-width:100%;min-width:0;
+}
+.ja button {cursor:pointer;font-weight:550}
+.ja button:hover,.ja button[aria-pressed=true] {background:#1b3556;color:#acd4ff}
+.ja :focus-visible {outline:2px solid #85bdff;outline-offset:-2px}
+.ja-window {
+  margin:18px 0;border-radius:14px;overflow:auto;scrollbar-width:thin;
+  background:radial-gradient(ellipse at center,#132338 0%,#0a101a 85%);
+}
+.ja-map {position:relative;min-width:590px;aspect-ratio:1080/450;overflow:hidden}
+.ja-map svg {width:100%;height:100%;display:block}
+.ja-map path {fill:#263343;stroke:#101a27;stroke-width:.75;vector-effect:non-scaling-stroke}
+.ja-map .ja-live {fill:#315781;cursor:pointer}
+.ja-map .ja-focus {fill:#3579c6;cursor:pointer}
+.ja .ja-pin {
+  position:absolute;transform:translate(-50%,-50%);border-radius:50%;padding:0;
+  color:white;background:#146cdaed;border:1.5px solid #9acbff;box-shadow:0 0 0 5px #3287ff26,0 3px 10px #0006;
+  font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;
+}
+.ja .ja-pin:hover,.ja .ja-pin[aria-pressed=true] {background:#dbeeff;color:#102444}
+.ja-directory {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;max-height:228px;overflow:auto;margin-top:10px}
+.ja-directory button {display:flex;align-items:center;text-align:left;gap:10px;background:none;border:0;border-bottom:1px solid #292d35;border-radius:0;padding:13px 8px}
+.ja-directory span {width:22%;margin-left:auto;height:5px;border-radius:5px;background:#303641;flex-shrink:0}
+.ja-directory i {display:block;min-width:3px;border-radius:inherit;height:100%;background:#589fff}
+.ja-directory b {text-align:right;min-width:3ch;font-variant-numeric:tabular-nums}
+.ja footer {margin:18px 0 12px;justify-content:flex-start}
+.ja .ja-show {background:#3578ec;border-color:#659cf2;margin-left:auto;color:white}
+.ja .ja-show:hover {background:#245ebf;color:white}
+#ja-results {scroll-margin-top:90px}
+@media(max-width:720px){
+  .ja-directory {grid-template-columns:1fr}
+  .ja-tools input,.ja .ja-show,.ja select {width:100%}
+  .ja-window {margin-inline:-8px}
+  .ja-split {grid-template-columns:minmax(0,1fr)!important}
+  .ja-split:has(aside)>div:first-child {display:none}
+}

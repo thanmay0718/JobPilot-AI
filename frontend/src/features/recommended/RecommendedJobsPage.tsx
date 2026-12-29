@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../api/client';
-import type { JobMatchItem, PublicJobDetailItem, ResumeResponse } from '../../api/models';
+import type {
+  FindMyMatchesSummaryResponse,
+  JobMatchItem,
+  MatchReadinessResponse,
+  PublicJobDetailItem,
+  ResumeResponse,
+} from '../../api/models';
 import { jobsApi, matchesApi, resumeApi } from '../../api/services';
 import { useSavedJobs } from '../../state/SavedJobsContext';
 import { Button } from '../../components/ui/Button';
@@ -11,7 +17,7 @@ import { Badge, EmptyState, ErrorState, Pagination, SegmentedControl, Skeleton }
 import { TiltCard } from '../../components/ui/TiltCard';
 
 type SortOption = 'score_desc' | 'posted_desc' | 'matched_desc' | 'company_asc';
-type ScopeTab = 'qualified' | 'all';
+type ScopeTab = 'qualified' | 'all' | 'below' | 'saved';
 
 function formatScore(score: number): string {
   const num = Number(score);
@@ -141,10 +147,14 @@ function confidenceTone(level?: string): 'positive' | 'warning' | 'neutral' {
 export function RecommendedJobsPage({
   onNavigateOnboarding,
   onNavigateDiscover,
+  onAnalyzeJob,
+  onNavigateApplications,
   onNotify,
 }: {
   onNavigateOnboarding: (path: string) => void;
   onNavigateDiscover: () => void;
+  onAnalyzeJob?: (jobId: string) => void;
+  onNavigateApplications?: () => void;
   onNotify: (text: string, tone?: 'default' | 'positive' | 'warning' | 'negative') => void;
 }) {
   const [scope, setScope] = useState<ScopeTab>('qualified');
@@ -170,6 +180,10 @@ export function RecommendedJobsPage({
   const { savedIds, busyIds, syncStatusForJobIds, toggleSave } = useSavedJobs();
 
   const [primaryResume, setPrimaryResume] = useState<ResumeResponse | null | undefined>(undefined);
+  const [resumeLoadError, setResumeLoadError] = useState<string | null>(null);
+  const [readiness, setReadiness] = useState<MatchReadinessResponse | null>(null);
+  const [findingMatches, setFindingMatches] = useState(false);
+  const [findSummary, setFindSummary] = useState<FindMyMatchesSummaryResponse | null>(null);
   const [retryingParse, setRetryingParse] = useState(false);
 
   const [selectedMatch, setSelectedMatch] = useState<JobMatchItem | null>(null);
@@ -179,6 +193,7 @@ export function RecommendedJobsPage({
 
   const reqSeq = useRef(0);
   const detailSeq = useRef(0);
+  const findingRef = useRef(false);
 
   // Debounce search query (300ms)
   useEffect(() => {
@@ -189,16 +204,33 @@ export function RecommendedJobsPage({
     return () => window.clearTimeout(t);
   }, [query]);
 
-  // Load primary resume readiness once. Saved status uses shared SavedJobsContext.
-  useEffect(() => {
-    resumeApi
-      .list()
-      .then((list) => {
-        const primary = list.find((r) => r.primary) ?? list[0] ?? null;
-        setPrimaryResume(primary);
-      })
-      .catch(() => setPrimaryResume(null));
+  const loadReadiness = useCallback(async () => {
+    try {
+      const snap = await matchesApi.readiness();
+      setReadiness(snap);
+    } catch {
+      // Keep prior readiness if unavailable; main list error banner handles API failures.
+    }
   }, []);
+
+  const loadPrimaryResume = useCallback(async () => {
+    setResumeLoadError(null);
+    try {
+      const list = await resumeApi.list();
+      // Never select an arbitrary first resume when no primary resume is designated.
+      const primary = list.find((r) => r.primary) ?? null;
+      setPrimaryResume(primary);
+    } catch (err) {
+      setPrimaryResume(undefined);
+      setResumeLoadError(err instanceof ApiError ? err.message : 'Unable to verify your primary resume right now.');
+    }
+  }, []);
+
+  // Load actual primary resume & authoritative readiness once. Saved status uses shared SavedJobsContext.
+  useEffect(() => {
+    void loadPrimaryResume();
+    void loadReadiness();
+  }, [loadPrimaryResume, loadReadiness]);
 
   // Hydrate saved status strictly for currently visible matches (bounded bulk lookup).
   useEffect(() => {
@@ -233,7 +265,8 @@ export function RecommendedJobsPage({
         confidenceLevel: confidenceLevel || undefined,
         minScore,
         qualifiedOnly: scope === 'qualified',
-        savedOnly,
+        belowThresholdOnly: scope === 'below',
+        savedOnly: scope === 'saved' || savedOnly,
         postedAfter,
         sortBy,
         page,
@@ -295,6 +328,35 @@ export function RecommendedJobsPage({
     }
   };
 
+  const handleFindMyMatches = async () => {
+    if (findingRef.current) return;
+    findingRef.current = true;
+    setFindingMatches(true);
+    setFindSummary(null);
+    try {
+      const summary = await matchesApi.findMyMatches();
+      setFindSummary(summary);
+      onNotify(
+        summary.evaluated > 0
+          ? `Evaluated ${summary.evaluated} opening${summary.evaluated === 1 ? '' : 's'}. Found ${summary.qualified} qualified match${summary.qualified === 1 ? '' : 'es'}.`
+          : summary.alreadyCurrent > 0
+            ? `All ${summary.alreadyCurrent} eligible openings are already up to date.`
+            : 'No new openings were evaluated.',
+        summary.failed > 0 ? 'warning' : 'positive'
+      );
+      await Promise.all([loadReadiness(), loadMatches()]);
+    } catch (err) {
+      onNotify(
+        err instanceof ApiError ? err.message : 'Matching could not be completed right now. Please try again.',
+        'warning'
+      );
+      await loadReadiness();
+    } finally {
+      findingRef.current = false;
+      setFindingMatches(false);
+    }
+  };
+
   const handleRetryParse = async () => {
     if (!primaryResume || retryingParse) return;
     setRetryingParse(true);
@@ -303,7 +365,7 @@ export function RecommendedJobsPage({
       setPrimaryResume((prev) => (prev ? { ...prev, parseStatus: res.parseStatus, parsedAt: res.parsedAt } : prev));
       if (res.parseStatus === 'PARSED') {
         onNotify('Resume parsed successfully. Refreshing recommendations.', 'positive');
-        loadMatches();
+        await Promise.all([loadReadiness(), loadMatches()]);
       } else {
         onNotify(res.errorSummary || 'Resume processing is temporarily unavailable. Please try again shortly.', 'warning');
       }
@@ -357,26 +419,85 @@ export function RecommendedJobsPage({
             options={[
               { value: 'qualified', label: 'Qualified Matches' },
               { value: 'all', label: 'All Evaluated' },
+              { value: 'below', label: 'Below Threshold' },
+              { value: 'saved', label: 'Saved Matches' },
             ]}
           />
-          <Button variant="secondary" size="sm" onClick={loadMatches} disabled={loading}>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={findingMatches}
+            disabled={findingMatches}
+            onClick={handleFindMyMatches}
+          >
+            Find My Matches
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void loadReadiness();
+              void loadMatches();
+            }}
+            disabled={loading}
+          >
             Refresh
           </Button>
         </div>
       </div>
 
+      {/* Completion summary from manual Find My Matches */}
+      {findSummary ? (
+        <div
+          className="jp-card"
+          style={{
+            padding: '14px 18px',
+            marginBottom: 16,
+            borderColor: findSummary.failed > 0 ? 'rgba(255, 159, 10, 0.35)' : 'rgba(48, 209, 88, 0.3)',
+          }}
+        >
+          <div className="jp-row-between" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <div className="jp-row" style={{ gap: 14, flexWrap: 'wrap', fontSize: 'var(--text-support)' }}>
+              <span className="jp-tabular">Jobs evaluated: <strong>{findSummary.evaluated}</strong></span>
+              <span className="jp-tabular">Qualified matches: <strong>{findSummary.qualified}</strong></span>
+              <span className="jp-tabular">Below threshold: <strong>{findSummary.belowThreshold}</strong></span>
+              <span className="jp-tabular">Ineligible jobs: <strong>{findSummary.ineligible}</strong></span>
+              <span className="jp-tabular">Already current: <strong>{findSummary.alreadyCurrent}</strong></span>
+              <span className="jp-tabular">Failed evaluations: <strong>{findSummary.failed}</strong></span>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setFindSummary(null)}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Resume Readiness Banner */}
-      {primaryResume === null ? (
+      {resumeLoadError ? (
+        <div className="jp-card" style={{ padding: '16px 20px', marginBottom: 18, borderColor: 'rgba(255, 69, 58, 0.35)' }}>
+          <div className="jp-row-between" style={{ gap: 14, flexWrap: 'wrap' }}>
+            <div>
+              <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Could not verify your primary resume</p>
+              <p style={{ fontSize: 'var(--text-support)', color: 'var(--text-secondary)', marginTop: 2 }}>
+                {resumeLoadError}
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={loadPrimaryResume}>
+              Retry
+            </Button>
+          </div>
+        </div>
+      ) : primaryResume === null ? (
         <div className="jp-card" style={{ padding: '16px 20px', marginBottom: 18, borderColor: 'rgba(255, 159, 10, 0.35)' }}>
           <div className="jp-row-between" style={{ gap: 14, flexWrap: 'wrap' }}>
             <div>
-              <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>No resume uploaded yet</p>
+              <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>No primary resume selected</p>
               <p style={{ fontSize: 'var(--text-support)', color: 'var(--text-secondary)', marginTop: 2 }}>
-                Upload a text-based PDF or DOCX resume to unlock accurate skill extraction and explainable match scores.
+                Upload or select your primary resume to receive personalized recommendations.
               </p>
             </div>
-            <Button variant="primary" size="sm" onClick={() => onNavigateOnboarding('/onboarding/resume')}>
-              Upload resume
+            <Button variant="primary" size="sm" onClick={() => onNavigateOnboarding('/resumes')}>
+              Select primary resume
             </Button>
           </div>
         </div>
@@ -576,9 +697,17 @@ export function RecommendedJobsPage({
       {/* Results count */}
       <div className="jp-row-between" style={{ marginBottom: 14, fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>
         <span className="jp-tabular">
-          {loading
+          {totalElements === 0 && loading
             ? 'Loading recommendations…'
-            : `${totalElements} ${scope === 'qualified' ? 'qualified' : 'evaluated'} match${totalElements === 1 ? '' : 'es'}`}
+            : `${totalElements} ${
+                scope === 'qualified'
+                  ? 'qualified'
+                  : scope === 'below'
+                    ? 'below-threshold'
+                    : scope === 'saved'
+                      ? 'saved'
+                      : 'evaluated'
+              } match${totalElements === 1 ? '' : 'es'}`}
         </span>
       </div>
 
@@ -593,7 +722,7 @@ export function RecommendedJobsPage({
       >
         <div className="jp-stack" style={{ gap: 14 }}>
           {error ? (
-            <ErrorState title="Could not load recommendations" description={error} onRetry={loadMatches} />
+            <ErrorState title="Recommendations could not be loaded." description={error} onRetry={loadMatches} />
           ) : loading ? (
             [0, 1, 2, 3].map((i) => (
               <div key={i} className="jp-card jp-stack">
@@ -610,24 +739,89 @@ export function RecommendedJobsPage({
           ) : matches.length === 0 ? (
             hasActiveFilters ? (
               <EmptyState
-                title="No recommendations match these filters"
+                title="No recommendations match your selected filters."
                 description="Try lowering the minimum match score or clearing location and work mode filters."
                 actionLabel="Clear filters"
                 onAction={clearFilters}
               />
-            ) : scope === 'qualified' ? (
+            ) : readiness?.state === 'NO_ACTIVE_JOBS' ? (
               <EmptyState
-                title="No qualified matches yet"
-                description="Once active jobs are collected and matched against your parsed resume, qualified recommendations appear here."
-                actionLabel="Discover active jobs"
+                title="No active openings have been collected yet."
+                description="Once job openings are discovered from approved sources, you can evaluate them here."
+                actionLabel="Discover jobs"
                 onAction={onNavigateDiscover}
+              />
+            ) : readiness?.state === 'NO_PRIMARY_RESUME' ? (
+              <EmptyState
+                title="Upload or select your primary resume to receive personalized recommendations."
+                description="JobPilot AI never guesses your resume. Choose your primary parsed PDF or DOCX to get started."
+                actionLabel="Select primary resume"
+                onAction={() => onNavigateOnboarding('/resumes')}
+              />
+            ) : readiness?.state === 'RESUME_PARSING_FAILED' ? (
+              <EmptyState
+                title="Your resume could not be analyzed. Retry parsing to continue."
+                description="Your file is safely stored. Retry parsing or replace it with a text-based PDF or DOCX."
+                actionLabel="Retry parsing"
+                onAction={handleRetryParse}
+              />
+            ) : readiness?.state === 'RESUME_NOT_PARSED' ? (
+              <EmptyState
+                title="Your primary resume has not been parsed yet."
+                description="Parse your primary resume so JobPilot AI can extract your skills and compute accurate scores."
+                actionLabel="Manage resume"
+                onAction={() => onNavigateOnboarding('/resumes')}
+              />
+            ) : readiness?.state === 'AI_SERVICE_UNAVAILABLE' ? (
+              <EmptyState
+                title="Resume matching is temporarily unavailable. Try again later."
+                description="The matching service could not be reached right now."
+                actionLabel="Refresh recommendations"
+                onAction={() => {
+                  void loadReadiness();
+                  void loadMatches();
+                }}
+              />
+            ) : readiness?.state === 'MATCHING_IN_PROGRESS' || findingMatches ? (
+              <EmptyState
+                title="Analyzing your resume against available opportunities."
+                description="Evaluating eligible active openings against your parsed primary resume."
+                actionLabel="Refresh recommendations"
+                onAction={loadMatches}
+              />
+            ) : readiness?.state === 'MATCHING_NOT_STARTED' ? (
+              <EmptyState
+                title="Active jobs are available but have not yet been evaluated against your resume."
+                description={`Found ${readiness.activeJobsCount} active openings (${readiness.eligibleJobsCount} eligible). Run matching to generate personalized recommendations.`}
+                actionLabel="Find My Matches"
+                onAction={handleFindMyMatches}
+              />
+            ) : scope === 'qualified' && (readiness?.belowThresholdMatchesCount ?? 0) > 0 ? (
+              <EmptyState
+                title="Your jobs have been evaluated, but none meet your current minimum match score."
+                description={`View all evaluated results or review your job preferences (current threshold: ${readiness?.minMatchScoreThreshold ?? 60}%).`}
+                actionLabel="View all evaluated jobs"
+                onAction={() => {
+                  setScope('all');
+                  setPage(0);
+                }}
+              />
+            ) : scope === 'saved' ? (
+              <EmptyState
+                title="No saved matches yet."
+                description="Save any evaluated recommendation to keep track of it here."
+                actionLabel="View all evaluated jobs"
+                onAction={() => {
+                  setScope('all');
+                  setPage(0);
+                }}
               />
             ) : (
               <EmptyState
-                title="No evaluated matches yet"
-                description="Explore active opportunities from verified Greenhouse, Lever, and Ashby job boards to start matching."
-                actionLabel="Discover jobs"
-                onAction={onNavigateDiscover}
+                title="No evaluated matches yet."
+                description="Click Find My Matches to evaluate active opportunities against your parsed primary resume."
+                actionLabel="Find My Matches"
+                onAction={handleFindMyMatches}
               />
             )
           ) : (
@@ -743,6 +937,16 @@ export function RecommendedJobsPage({
                         <Button variant="ghost" size="sm" onClick={() => handleSelectMatch(match)}>
                           View details
                         </Button>
+                        {onAnalyzeJob ? (
+                          <Button variant="ghost" size="sm" onClick={() => onAnalyzeJob(match.jobId)}>
+                            Analyze Resume
+                          </Button>
+                        ) : null}
+                        {onNavigateApplications ? (
+                          <Button variant="ghost" size="sm" onClick={onNavigateApplications}>
+                            Track Application
+                          </Button>
+                        ) : null}
                         <Button
                           variant={isSaved ? 'accent' : 'secondary'}
                           size="sm"

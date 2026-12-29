@@ -89,6 +89,34 @@ class JobDeduplicationAndLifecycleTest {
     private ProviderHttpClient providerHttpClient;
 
     @Test
+    void differentRequisitionsOnOneBoardStaySeparateAndReplayKeepsIdentity() {
+        String suffix = UUID.randomUUID().toString().substring(0, 6);
+        Company company = createCompany("board-" + suffix, "Board " + suffix);
+        JobSource board = createJobSource(company, AtsPlatform.GREENHOUSE, "gh-board-" + suffix);
+        String base = "https://example.com/" + suffix + "/jobs/";
+        var a = payload("a", "Software Engineer", "Bengaluru, India", base + "1?utm_source=feed");
+        var b = payload("b", "Software Engineer", "Bengaluru, India", base + "2");
+        var start = Instant.now().minusSeconds(100);
+        var first = jobCollectionService.processSuccessfulFetch(board.getId(),
+                board.getCompanySource().getId(), null, List.of(a, b), start);
+        assertThat(first.newJobs()).isEqualTo(2);
+        var firstId = jobSourceRecordRepository.findByJobSourceIdAndExternalJobId(board.getId(), "a")
+                .orElseThrow().getJob().getId();
+        var secondId = jobSourceRecordRepository.findByJobSourceIdAndExternalJobId(board.getId(), "b")
+                .orElseThrow().getJob().getId();
+        assertThat(firstId).isNotEqualTo(secondId);
+        var tracked = payload("a", "Software Engineer", "Bengaluru, India", base + "1?utm_source=new");
+        var replay = jobCollectionService.processSuccessfulFetch(board.getId(),
+                board.getCompanySource().getId(), null, List.of(b, tracked), start.plusSeconds(60));
+        assertThat(replay.newJobs()).isZero();
+        assertThat(replay.recordsFailed()).isZero();
+        assertThat(jobSourceRecordRepository.findByJobSourceIdAndExternalJobId(board.getId(), "a")
+                .orElseThrow().getJob().getId()).isEqualTo(firstId);
+        assertThat(jobSourceRecordRepository.findByJobSourceIdAndExternalJobId(board.getId(), "b")
+                .orElseThrow().getJob().getId()).isEqualTo(secondId);
+    }
+
+    @Test
     void exactExternalIdAndCrossSourceDeduplicationAndDifferentLocations() {
         String suffix = UUID.randomUUID().toString().substring(0, 6);
         Company companyA = createCompany("alpha-" + suffix, "Alpha " + suffix);

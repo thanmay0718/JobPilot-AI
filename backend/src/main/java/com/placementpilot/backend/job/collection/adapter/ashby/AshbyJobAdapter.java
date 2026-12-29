@@ -91,6 +91,9 @@ public class AshbyJobAdapter implements JobSourceAdapter {
                     payloads.add(payload);
                 }
             }
+            log.info("Ashby source={} status={} raw={} accepted={} missingIdentity={}",
+                    context.jobSource().getId(), response.statusCode(), jobs.size(), payloads.size(),
+                    jobs.size() - payloads.size());
             return AdapterResult.success(payloads, response.statusCode(), durationMs);
         } catch (SocketTimeoutException ex) {
             return AdapterResult.failure(CollectionErrorCategories.TIMEOUT, null,

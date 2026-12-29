@@ -26,4 +26,12 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
     List<Job> findByStatusAndLastSeenAtBefore(JobStatus status, Instant staleCutoff);
 
     List<Job> findByStatusAndApplicationDeadlineBefore(JobStatus status, Instant deadlineCutoff);
+
+    List<Job> findByStatus(JobStatus status);
+
+    List<Job> findByCompanyIdAndStatus(UUID companyId, JobStatus status);
+
+    long countByCompanyIdAndStatus(UUID companyId, JobStatus status);
+
+    long countByStatus(JobStatus status);
 }

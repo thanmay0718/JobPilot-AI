@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
+import { collectMapJobs, indexLocations } from './jobAtlas';
+import { JobWorldMap } from './JobWorldMap';
 import { ApiError } from '../../api/client';
 import type { JobMatchItem, PublicJobDetailItem, PublicJobSummaryItem } from '../../api/models';
 import { jobsApi, matchesApi } from '../../api/services';
@@ -51,17 +53,34 @@ export function DiscoverJobsPage({
   const [employmentType, setEmploymentType] = useState('');
   const [fresherOnly, setFresherOnly] = useState(false);
   const [postedWindow, setPostedWindow] = useState('');
-  const [sort, setSort] = useState('postedAt,desc');
+  const [sort, setSort] = useState('best');
   const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(0);
 
-  const [jobs, setJobs] = useState<PublicJobSummaryItem[]>([]);
+  const [items, setJobs] = useState<PublicJobSummaryItem[]>([]);
+  const [selection, setSelection] = useState('');
+  const [city, setCity] = useState('');
+  const [limit, setLimit] = useState(12);
+  const regions = useMemo(() => tab === 'all' ? indexLocations(items) : [], [items, tab]);
+  const region = regions.find(r => r.code === selection);
+  const ids = region?.cities.get(city) ?? region?.ids;
+  const [matchMap, setMatchMap] = useState<Record<string, JobMatchItem>>({});
+  const filtered = useMemo(() => {
+    const list = ids ? items.filter(job => ids.has(job.id)) : items;
+    if (sort !== 'best' || tab !== 'all') return list;
+    const score = (job: PublicJobSummaryItem) => {
+      const match = matchMap[job.id];
+      return match?.qualificationStatus === 'QUALIFIED' ? Number(match.matchScore ?? -1) : -1;
+    };
+    return [...list].sort((a,b) => score(b) - score(a));
+  }, [ids, items, matchMap, sort, tab]);
+  const jobs = useMemo(() => tab !== 'all' ? items : selection ? filtered.slice(0, limit) : [],
+    [tab, items, selection, filtered, limit]);
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [matchMap, setMatchMap] = useState<Record<string, JobMatchItem>>({});
   const { savedIds, busyIds, syncStatusForJobIds, toggleSave } = useSavedJobs();
 
   const [selectedJob, setSelectedJob] = useState<PublicJobSummaryItem | null>(null);
@@ -69,6 +88,15 @@ export function DiscoverJobsPage({
   const [detailLoading, setDetailLoading] = useState(false);
 
   const reqSeq = useRef(0);
+  const detailSeq = useRef(0);
+  const choose = useCallback((code: string, nextCity = '') => {
+    detailSeq.current++;
+    setSelectedJob(null);
+    setSelectedDetail(null);
+    setSelection(code);
+    setCity(nextCity);
+    setLimit(12);
+  }, []);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -80,27 +108,32 @@ export function DiscoverJobsPage({
 
   // Preload latest matches once (no N+1 per job card). Saved status uses shared SavedJobsContext.
   useEffect(() => {
-    matchesApi
-      .listLatest(100, false)
-      .then((res) => {
+    let current = true;
+    collectMapJobs(page => matchesApi.search({page, size: 100}), () => current)
+      .then((matches) => {
+        if (!matches || !current) return;
         const next: Record<string, JobMatchItem> = {};
-        for (const m of res.content ?? []) {
+        for (const m of matches) {
           if (m.latest && !m.stale) next[m.jobId] = m;
         }
         setMatchMap(next);
       })
       .catch(() => {});
+    return () => { current = false; };
   }, []);
 
   // Hydrate saved status strictly for currently visible jobs (bounded bulk lookup).
   useEffect(() => {
     if (jobs.length > 0) {
-      void syncStatusForJobIds(jobs.map((j) => j.id));
+      for (let i = 0; i < jobs.length; i += 100) {
+        void syncStatusForJobIds(jobs.slice(i, i + 100).map((j) => j.id));
+      }
     }
   }, [jobs, syncStatusForJobIds]);
 
   const loadJobs = useCallback(async () => {
     const seq = ++reqSeq.current;
+    choose('');
     setLoading(true);
     setError(null);
     try {
@@ -112,7 +145,7 @@ export function DiscoverJobsPage({
         setTotalElements(res.totalElements ?? list.length);
         setTotalPages(Math.max(1, res.totalPages ?? 1));
       } else if (tab === 'qualified') {
-        const res = await matchesApi.listLatest(12, true);
+        const res = await matchesApi.search({page, size: 12, qualifiedOnly: true});
         if (seq !== reqSeq.current) return;
         const mapped: PublicJobSummaryItem[] = (res.content ?? []).map((m) => ({
           id: m.jobId,
@@ -139,21 +172,21 @@ export function DiscoverJobsPage({
         const postedAfter = postedWindow
           ? new Date(Date.now() - Number(postedWindow) * 86_400_000).toISOString()
           : undefined;
-        const res = await jobsApi.search({
+        const all = await collectMapJobs(index => jobsApi.search({
           q: debouncedQuery,
           location: locationFilter,
           workMode: workMode || undefined,
           employmentType: employmentType || undefined,
           fresherOnly,
           postedAfter,
-          page,
-          size: 12,
-          sort,
-        });
-        if (seq !== reqSeq.current) return;
-        setJobs(res.content ?? []);
-        setTotalElements(res.totalElements ?? 0);
-        setTotalPages(Math.max(1, res.totalPages ?? 1));
+          page: index,
+          size: 100,
+          sort: sort === 'best' ? 'postedAt,desc' : sort,
+        }), () => seq === reqSeq.current);
+        if (!all || seq !== reqSeq.current) return;
+        setJobs(all);
+        setTotalElements(all.length);
+        setTotalPages(1);
       }
     } catch (err) {
       if (seq !== reqSeq.current) return;
@@ -161,23 +194,25 @@ export function DiscoverJobsPage({
     } finally {
       if (seq === reqSeq.current) setLoading(false);
     }
-  }, [tab, debouncedQuery, locationFilter, workMode, employmentType, fresherOnly, postedWindow, page, sort]);
+  }, [tab, debouncedQuery, locationFilter, workMode, employmentType, fresherOnly, postedWindow, page, sort, choose]);
 
   useEffect(() => {
     loadJobs();
+    return () => { reqSeq.current++; };
   }, [loadJobs]);
 
   const handleSelectJob = async (job: PublicJobSummaryItem) => {
+    const seq = ++detailSeq.current;
     setSelectedJob(job);
     setSelectedDetail(null);
     setDetailLoading(true);
     try {
       const detail = await jobsApi.getById(job.id);
-      setSelectedDetail(detail);
+      if (detailSeq.current === seq) setSelectedDetail(detail);
     } catch {
       // Preview falls back gracefully to summary data.
     } finally {
-      setDetailLoading(false);
+      if (detailSeq.current === seq) setDetailLoading(false);
     }
   };
 
@@ -198,7 +233,7 @@ export function DiscoverJobsPage({
     setEmploymentType('');
     setFresherOnly(false);
     setPostedWindow('');
-    setSort('postedAt,desc');
+    setSort('best');
     setPage(0);
   };
 
@@ -210,7 +245,7 @@ export function DiscoverJobsPage({
         <div>
           <h2 className="jp-page-title">Discover Jobs</h2>
           <p className="jp-page-subtitle">
-            Active opportunities collected from verified Greenhouse, Ashby, and Lever boards.
+            Explore openings by country or narrow your search to a city.
           </p>
         </div>
         <SegmentedControl
@@ -255,6 +290,7 @@ export function DiscoverJobsPage({
               setPage(0);
             }}
           >
+            <option value="best">Best matches first</option>
             <option value="postedAt,desc">Newest posted</option>
             <option value="title,asc">Job title (A–Z)</option>
           </select>
@@ -357,15 +393,20 @@ export function DiscoverJobsPage({
         ) : null}
       </div>
 
-      {/* Results Header */}
-      <div className="jp-row-between" style={{ marginBottom: 14, fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>
+      {tab === 'all' && !loading && !error && items.length > 0 && (
+        <JobWorldMap regions={regions} total={items.length} selection={selection} city={city} choose={choose} />
+      )}
+      {(tab !== 'all' || selection || loading || error || !items.length) && <>
+      <div id="ja-results" className="jp-row-between" style={{ marginBottom: 14, fontSize: 'var(--text-label)', color: 'var(--text-secondary)' }}>
         <span className="jp-tabular">
-          {loading ? 'Searching…' : `${totalElements} opportunit${totalElements === 1 ? 'y' : 'ies'} found`}
+          {loading ? 'Searching...' : error ? '' : tab === 'all'
+            ? `${city || region?.name || 'All locations'} · ${filtered.length} ${filtered.length === 1 ? 'job' : 'jobs'}`
+            : `${totalElements} opportunit${totalElements === 1 ? 'y' : 'ies'} found`}
         </span>
       </div>
 
       {/* Main Split View */}
-      <div style={{ display: 'grid', gridTemplateColumns: selectedJob ? 'minmax(0, 1.15fr) minmax(0, 0.85fr)' : '1fr', gap: 20, alignItems: 'start' }}>
+      <div className="ja-split" style={{ display: 'grid', gridTemplateColumns: selectedJob ? 'minmax(0, 1.15fr) minmax(0, 0.85fr)' : '1fr', gap: 20, alignItems: 'start' }}>
         <div className="jp-stack" style={{ gap: 12 }}>
           {error ? (
             <ErrorState title="Could not load jobs" description={error} onRetry={loadJobs} />
@@ -448,7 +489,9 @@ export function DiscoverJobsPage({
             })
           )}
 
-          {!loading && jobs.length > 0 ? (
+          {tab === 'all' && !loading && !error && jobs.length < filtered.length &&
+            <Button variant="secondary" onClick={() => setLimit(v => v + 12)}>Show more jobs ({filtered.length - jobs.length} remaining)</Button>}
+          {tab !== 'all' && !loading && jobs.length > 0 ? (
             <div style={{ marginTop: 8 }}>
               <Pagination
                 page={page + 1}
@@ -531,6 +574,7 @@ export function DiscoverJobsPage({
           </aside>
         ) : null}
       </div>
+      </>}
     </div>
   );
 }

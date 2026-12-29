@@ -26,5 +26,7 @@ public interface SavedJobRepository extends JpaRepository<SavedJob, UUID>, JpaSp
 
     long countByUserId(UUID userId);
 
+    long countByUserIdAndJobCompanyId(UUID userId, UUID companyId);
+
     void deleteByUserIdAndJobId(UUID userId, UUID jobId);
 }

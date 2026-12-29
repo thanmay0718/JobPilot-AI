@@ -237,3 +237,37 @@ def test_resume_without_identifiable_skills_sets_low_confidence_and_unknown_skil
     skills_factor = next(f for f in res.factors if f.factor == "SKILLS")
     assert skills_factor.status == FitStatus.UNKNOWN
     assert skills_factor.score is None
+
+
+def test_location_aliases_and_strict_skill_disambiguation():
+    req = MatchScoreRequest(
+        candidate=MatchCandidateInput(
+            skills=["Java", "React", "SQL", "Spring Boot"],
+            totalExperienceMonths=0,
+            experienceDurationStatus="ESTIMATED",
+            resumeConfidence="HIGH",
+            preferredRoles=["SDE_SOFTWARE_ENGINEER"],
+            preferredLocations=["Vizag", "Secunderabad", "Gurgaon"],
+            remotePreference="ANY",
+            hasParsedResume=True,
+        ),
+        job=MatchJobInput(
+            title="Software Engineer",
+            roleCategory="SDE_SOFTWARE_ENGINEER",
+            requiredSkills=["JavaScript", "React Native", "PostgreSQL", "Spring"],
+            preferredSkills=[],
+            experienceMinYears=0.0,
+            experienceMaxYears=2.0,
+            workMode="ONSITE",
+            locations=[
+                MatchLocationInput(city="Visakhapatnam", countryCode="IN", remote=False),
+                MatchLocationInput(city="Hyderabad", countryCode="IN", remote=False),
+                MatchLocationInput(city="Gurugram", countryCode="IN", remote=False),
+            ],
+        ),
+    )
+    res = score_match(req)
+    assert res.locationFit == FitStatus.MATCHED
+    assert res.skills.matchedRequired == []
+    assert sorted(res.skills.missingRequired) == ["JavaScript", "PostgreSQL", "React Native", "Spring"]
+    assert res.skillMatchScore == 0.0

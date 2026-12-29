@@ -1,17 +1,25 @@
 package com.placementpilot.backend.notification.service;
 
+import com.placementpilot.backend.application.repository.ApplicationRepository;
+import com.placementpilot.backend.company.entity.CompanyVerificationStatus;
+import com.placementpilot.backend.job.collection.normalization.RoleClassificationService;
+import com.placementpilot.backend.job.collection.normalization.RoleClassificationService.RoleClassification;
+import com.placementpilot.backend.job.collection.normalization.RoleClassificationService.RoleFamily;
 import com.placementpilot.backend.job.entity.Job;
 import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.matching.config.AutoMatchingProperties;
 import com.placementpilot.backend.matching.entity.JobMatch;
 import com.placementpilot.backend.matching.entity.MatchQualificationStatus;
+import com.placementpilot.backend.notification.email.EmailTemplateRenderer;
 import com.placementpilot.backend.notification.entity.NotificationChannel;
 import com.placementpilot.backend.notification.entity.NotificationPreference;
 import com.placementpilot.backend.notification.repository.NotificationRepository;
+import com.placementpilot.backend.profile.entity.ResumeParseStatus;
 import com.placementpilot.backend.skill.entity.JobPreference;
 import com.placementpilot.backend.skill.repository.JobPreferenceRepository;
 import com.placementpilot.backend.user.entity.AccountStatus;
 import com.placementpilot.backend.user.entity.User;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -31,6 +39,8 @@ public class NotificationEligibilityService {
     private final NotificationRepository notificationRepository;
     private final JobPreferenceRepository jobPreferenceRepository;
     private final AutoMatchingProperties autoMatchingProperties;
+    private ApplicationRepository applicationRepository;
+    private RoleClassificationService roleClassificationService;
 
     public NotificationEligibilityService(
             NotificationRepository notificationRepository,
@@ -40,6 +50,15 @@ public class NotificationEligibilityService {
         this.notificationRepository = notificationRepository;
         this.jobPreferenceRepository = jobPreferenceRepository;
         this.autoMatchingProperties = autoMatchingProperties;
+    }
+
+    @Autowired(required = false)
+    public void setExtendedDependencies(
+            ApplicationRepository applicationRepository,
+            RoleClassificationService roleClassificationService
+    ) {
+        this.applicationRepository = applicationRepository;
+        this.roleClassificationService = roleClassificationService;
     }
 
     /**
@@ -72,7 +91,7 @@ public class NotificationEligibilityService {
             return notifPref.getMinMatchScore().intValue();
         }
         JobPreference jobPref = jobPreferenceRepository.findByUserId(userId).orElse(null);
-        if (jobPref != null && jobPref.getMinMatchScore() != null && jobPref.getMinMatchScore() > 0) {
+        if (jobPref != null && jobPref.getMinMatchScore() != null && jobPref.getMinMatchScore() >= 0) {
             return jobPref.getMinMatchScore().intValue();
         }
         return autoMatchingProperties.getDefaultMinMatchScore();
@@ -94,8 +113,20 @@ public class NotificationEligibilityService {
         if (job.isEligibleForExpiration(now)) {
             return EligibilityDecision.reject(NotificationDecisionReason.JOB_EXPIRED);
         }
+        if (job.getCompany() != null && (!job.getCompany().isActive()
+                || (job.getCompany().getVerificationStatus() != null
+                && job.getCompany().getVerificationStatus() != CompanyVerificationStatus.VERIFIED))) {
+            return EligibilityDecision.reject(NotificationDecisionReason.COMPANY_UNVERIFIED);
+        }
+        if (EmailTemplateRenderer.sanitizeHttpUrl(job.getCanonicalUrl()) == null) {
+            return EligibilityDecision.reject(NotificationDecisionReason.INVALID_JOB_URL);
+        }
         if (match == null) {
             return EligibilityDecision.reject(NotificationDecisionReason.INSUFFICIENT_DATA);
+        }
+        if (match.getResume() != null && match.getResume().getParseStatus() != null
+                && match.getResume().getParseStatus() != ResumeParseStatus.PARSED) {
+            return EligibilityDecision.reject(NotificationDecisionReason.RESUME_NOT_PARSED);
         }
         if (!match.isLatest()) {
             return EligibilityDecision.reject(NotificationDecisionReason.MATCH_NOT_LATEST);
@@ -105,6 +136,15 @@ public class NotificationEligibilityService {
         }
         if (match.getQualificationStatus() != MatchQualificationStatus.QUALIFIED) {
             return EligibilityDecision.reject(NotificationDecisionReason.MATCH_NOT_QUALIFIED);
+        }
+        if (roleClassificationService != null && job.getTitle() != null && !job.getTitle().isBlank()) {
+            RoleClassification rc = roleClassificationService.classify(job.getTitle());
+            if (rc.family() == RoleFamily.NON_ENGINEERING || rc.family() == RoleFamily.ENGINEERING_MANAGEMENT) {
+                return EligibilityDecision.reject(NotificationDecisionReason.ROLE_OR_ELIGIBILITY_MISMATCH);
+            }
+        }
+        if (applicationRepository != null && applicationRepository.existsByUserIdAndJobId(user.getId(), job.getId())) {
+            return EligibilityDecision.reject(NotificationDecisionReason.ALREADY_APPLIED);
         }
 
         int effectiveMinScore = resolveEffectiveMinScore(user.getId(), pref);

@@ -4,6 +4,8 @@ import com.placementpilot.backend.common.exception.ResourceNotFoundException;
 import com.placementpilot.backend.job.entity.Job;
 import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.job.repository.JobRepository;
+import com.placementpilot.backend.job.repository.JobSourceRecordRepository;
+import com.placementpilot.backend.job.collection.scheduler.JobCollectionProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,8 +30,22 @@ public class JobLifecycleService {
 
     private final JobRepository jobRepository;
 
-    public JobLifecycleService(JobRepository jobRepository) {
+    private final JobSourceRecordRepository records;
+    private final JobCollectionProperties properties;
+
+    public JobLifecycleService(JobRepository jobRepository, JobSourceRecordRepository records,
+                               JobCollectionProperties properties) {
         this.jobRepository = jobRepository;
+        this.records = records;
+        this.properties = properties;
+    }
+
+    private boolean canExpire(Job job, Instant now) {
+        if (!job.isEligibleForExpiration(now)) return false;
+        // Restricted snapshots are not evidence of absence. Only honor known deadlines.
+        return !properties.restricted() || (job.getApplicationDeadline() != null
+                && job.getApplicationDeadline().isBefore(now)
+                && properties.ownsAllSources(records.findByJobId(job.getId())));
     }
 
     /**
@@ -44,8 +60,10 @@ public class JobLifecycleService {
         Instant staleCutoff = now.minus(Job.EXPIRATION_STALENESS_THRESHOLD);
 
         Map<UUID, Job> candidates = new LinkedHashMap<>();
-        for (Job job : jobRepository.findByStatusAndLastSeenAtBefore(JobStatus.ACTIVE, staleCutoff)) {
-            candidates.put(job.getId(), job);
+        if (!properties.restricted()) {
+            for (Job job : jobRepository.findByStatusAndLastSeenAtBefore(JobStatus.ACTIVE, staleCutoff)) {
+                candidates.put(job.getId(), job);
+            }
         }
         for (Job job : jobRepository.findByStatusAndApplicationDeadlineBefore(JobStatus.ACTIVE, now)) {
             candidates.put(job.getId(), job);
@@ -53,7 +71,7 @@ public class JobLifecycleService {
 
         int expiredCount = 0;
         for (Job job : candidates.values()) {
-            if (job.isEligibleForExpiration(now)) {
+            if (canExpire(job, now)) {
                 job.markExpired(now);
                 jobRepository.save(job);
                 expiredCount++;
@@ -74,7 +92,7 @@ public class JobLifecycleService {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + jobId));
         Instant now = evaluationTime != null ? evaluationTime : Instant.now();
-        if (job.isEligibleForExpiration(now)) {
+        if (canExpire(job, now)) {
             job.markExpired(now);
             job = jobRepository.save(job);
         }

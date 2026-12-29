@@ -151,7 +151,7 @@ public class JobCollectionOrchestrator {
             return started;
         }
         for (JobSource source : activeSources) {
-            if (adapterRegistry.forSource(source).isEmpty()) {
+            if (!isSourceAllowedByRolloutPolicy(source) || adapterRegistry.forSource(source).isEmpty()) {
                 continue;
             }
             if (!activeSourceIds.add(source.getId())) {
@@ -210,6 +210,9 @@ public class JobCollectionOrchestrator {
             return runs;
         }
         for (JobSource source : activeSources) {
+            if (!isSourceAllowedByRolloutPolicy(source)) {
+                continue;
+            }
             if (!properties.getAllowedPlatforms().contains(source.getAtsPlatform())) {
                 continue;
             }
@@ -242,6 +245,10 @@ public class JobCollectionOrchestrator {
 
     public boolean isSourceRunning(UUID sourceId) {
         return activeSourceIds.contains(sourceId);
+    }
+
+    public boolean isSourceAllowedByRolloutPolicy(JobSource source) {
+        return source != null && properties.allows(source.getSourceCode());
     }
 
     private void executeAndRelease(SourceSnapshot snapshot, UUID runId) {
@@ -465,6 +472,9 @@ public class JobCollectionOrchestrator {
         return txTemplate.execute(status -> {
             JobSource source = jobSourceRepository.findById(sourceId)
                     .orElseThrow(() -> new ResourceNotFoundException("JobSource not found: " + sourceId));
+            if (!isSourceAllowedByRolloutPolicy(source)) {
+                throw new BusinessValidationException("JobSource is outside the discovery allowlist");
+            }
             if (!source.isActive()) {
                 throw new BusinessValidationException("JobSource is disabled: " + sourceId);
             }
@@ -486,6 +496,10 @@ public class JobCollectionOrchestrator {
         CompanySource cs = source.getCompanySource();
         UUID csId = cs != null ? cs.getId() : null;
         String tenantId = cs != null ? cs.getAtsTenantIdentifier() : null;
+        if (properties.restricted() && !properties.matchesPilotTenant(
+                source.getSourceCode(), source.getAtsPlatform(), tenantId)) {
+            throw new BusinessValidationException("Source does not match the approved provider and tenant");
+        }
         JobSource detached = new JobSource();
         detached.setId(source.getId());
         detached.setSourceCode(source.getSourceCode());

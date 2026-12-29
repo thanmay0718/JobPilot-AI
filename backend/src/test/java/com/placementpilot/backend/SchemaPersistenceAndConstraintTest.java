@@ -218,11 +218,14 @@ class SchemaPersistenceAndConstraintTest {
         resume.setPrimary(true);
         resumeRepository.saveAndFlush(resume);
 
-        Skill skill = new Skill();
-        skill.setName("Java");
-        skill.setNormalizedName("java");
-        skill.setCategory(SkillCategory.TECHNICAL);
-        skill = skillRepository.saveAndFlush(skill);
+        Skill skill = skillRepository.findByNormalizedName("java")
+                .orElseGet(() -> {
+                    Skill created = new Skill();
+                    created.setName("Java");
+                    created.setNormalizedName("java");
+                    created.setCategory(SkillCategory.TECHNICAL);
+                    return skillRepository.saveAndFlush(created);
+                });
 
         UserSkill userSkill = new UserSkill();
         userSkill.setUser(user);

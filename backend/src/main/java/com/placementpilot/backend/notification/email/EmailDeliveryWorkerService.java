@@ -114,25 +114,27 @@ public class EmailDeliveryWorkerService {
 
         int batchSize = Math.max(1, properties.getBatchSize());
         int maxPerRun = Math.max(1, properties.getMaxPerRun());
-        boolean partialTypesEnabled = properties.isLoginEmailEnabled() != properties.isJobAlertEmailEnabled();
-        int fetchLimit = partialTypesEnabled ? Math.min(Math.max(batchSize * 4, 100), 500) : Math.min(batchSize, maxPerRun);
+        int fetchLimit = Math.min(batchSize, maxPerRun);
+
+        java.util.List<NotificationType> enabledTypes = new java.util.ArrayList<>(2);
+        if (properties.isLoginEmailEnabled()) {
+            enabledTypes.add(NotificationType.SYSTEM_ALERT);
+        }
+        if (properties.isJobAlertEmailEnabled()) {
+            enabledTypes.add(NotificationType.JOB_MATCH_ALERT);
+        }
 
         List<UUID> candidateIds = tx.execute(status -> {
-            List<NotificationDeliveryLog> loaded = deliveryLogRepository.findClaimableDeliveries(
-                    NotificationChannel.EMAIL, now, PageRequest.of(0, fetchLimit));
+            List<NotificationDeliveryLog> loaded = deliveryLogRepository.findClaimableDeliveriesByTypes(
+                    NotificationChannel.EMAIL, enabledTypes, now, PageRequest.of(0, fetchLimit));
             if (loaded == null || loaded.isEmpty()) {
                 return List.of();
             }
-            List<UUID> ids = new java.util.ArrayList<>(Math.min(loaded.size(), maxPerRun));
+            List<UUID> ids = new java.util.ArrayList<>(loaded.size());
             for (NotificationDeliveryLog candidate : loaded) {
-                if (ids.size() >= maxPerRun) {
-                    break;
+                if (isDeliveryTypeEnabled(candidate)) {
+                    ids.add(candidate.getId());
                 }
-                if (partialTypesEnabled && !isDeliveryTypeEnabled(candidate)) {
-                    // Skip disabled delivery type inside TX so it never starves enabled types.
-                    continue;
-                }
-                ids.add(candidate.getId());
             }
             return ids;
         });
@@ -307,6 +309,24 @@ public class EmailDeliveryWorkerService {
         }
         if (pref != null && !pref.isImmediateEnabled()) {
             return PreparationResult.deferIndefinite();
+        }
+        // Enforce immediate exceptional-match threshold and daily cap only for JOB_MATCH_ALERT.
+        // Transactional verification and login security emails are never affected.
+        if (match != null && match.getMatchScore() != null) {
+            int minScore = eligibilityService.resolveEffectiveMinScore(user.getId(), pref);
+            int immediateThreshold = Math.max(minScore, properties.getImmediateMinMatchScore());
+            if (match.getMatchScore().compareTo(BigDecimal.valueOf(immediateThreshold)) < 0) {
+                return PreparationResult.deferIndefinite();
+            }
+        }
+        java.time.ZoneId userZone = java.time.ZoneId.of(
+                pref != null && pref.getTimezone() != null ? pref.getTimezone() : NotificationPreference.DEFAULT_TIMEZONE);
+        Instant startOfLocalDay = java.time.LocalDate.ofInstant(now, userZone).atStartOfDay(userZone).toInstant();
+        long sentToday = deliveryLogRepository.countDistinctSentMessagesSince(
+                user.getId(), NotificationChannel.EMAIL, startOfLocalDay);
+        if (sentToday >= Math.max(1, properties.getMaxImmediatePerDay())) {
+            return PreparationResult.deferUntil(java.time.LocalDate.ofInstant(now, userZone)
+                    .plusDays(1).atStartOfDay(userZone).toInstant());
         }
         QuietHoursEvaluation qh = quietHoursEvaluator.evaluate(pref, now);
         if (qh.inQuietHours()) {

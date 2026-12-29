@@ -5,7 +5,10 @@ import com.placementpilot.backend.notification.dto.NotificationDtos.MarkAllReadR
 import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationPreferenceRequest;
 import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationPreferenceResponse;
 import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationResponse;
+import com.placementpilot.backend.notification.dto.NotificationDtos.NotificationSummaryResponse;
+import com.placementpilot.backend.notification.dto.NotificationDtos.ReconciliationResult;
 import com.placementpilot.backend.notification.dto.NotificationDtos.UnreadCountResponse;
+import com.placementpilot.backend.notification.service.NotificationOrchestrationService;
 import com.placementpilot.backend.notification.service.NotificationPreferenceService;
 import com.placementpilot.backend.notification.service.NotificationService;
 import com.placementpilot.backend.user.security.CustomUserDetails;
@@ -21,6 +24,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,13 +45,32 @@ public class NotificationController {
 
     private final NotificationPreferenceService preferenceService;
     private final NotificationService notificationService;
+    private final NotificationOrchestrationService orchestrationService;
 
     public NotificationController(
             NotificationPreferenceService preferenceService,
-            NotificationService notificationService
+            NotificationService notificationService,
+            NotificationOrchestrationService orchestrationService
     ) {
         this.preferenceService = preferenceService;
         this.notificationService = notificationService;
+        this.orchestrationService = orchestrationService;
+    }
+
+    @GetMapping("/reconcile/preview")
+    @Operation(summary = "Dry-run preview of existing qualified recommendations missing in-app notifications")
+    public ResponseEntity<ReconciliationResult> previewReconcile(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(orchestrationService.reconcileForUser(principal.getId(), true));
+    }
+
+    @PostMapping("/reconcile")
+    @Operation(summary = "Idempotently recover existing qualified recommendations into in-app notifications (never sends Gmail)")
+    public ResponseEntity<ReconciliationResult> reconcile(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(orchestrationService.reconcileForUser(principal.getId(), false));
     }
 
     @GetMapping("/preferences")
@@ -72,9 +95,20 @@ public class NotificationController {
     public ResponseEntity<PageResponseDto<NotificationResponse>> listNotifications(
             @AuthenticationPrincipal CustomUserDetails principal,
             @RequestParam(required = false) Boolean unreadOnly,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String q,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(PageResponseDto.from(notificationService.listNotifications(principal.getId(), unreadOnly, pageable)));
+        return ResponseEntity.ok(PageResponseDto.from(
+                notificationService.listNotifications(principal.getId(), unreadOnly, category, q, pageable)));
+    }
+
+    @GetMapping("/summary")
+    @Operation(summary = "Get real user-scoped notification briefing summary and top spotlight")
+    public ResponseEntity<NotificationSummaryResponse> getSummary(
+            @AuthenticationPrincipal CustomUserDetails principal
+    ) {
+        return ResponseEntity.ok(notificationService.getSummary(principal.getId()));
     }
 
     @GetMapping("/unread-count")

@@ -15,7 +15,11 @@
 param(
     [switch]$Status,
     [switch]$Stop,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$DiscoveryOnly,
+    [switch]$MatchOnly,
+    [switch]$NotificationDryRun,
+    [string]$MatchUserId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -155,7 +159,7 @@ function Start-ScopedProcess([string]$FilePath, [string[]]$ArgumentList, [string
         [Environment]::SetEnvironmentVariable($k, [string]$EnvOverrides[$k], 'Process')
     }
     try {
-        return Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory -PassThru -NoNewWindow:$false
+        return Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory -PassThru -WindowStyle Hidden
     } finally {
         foreach ($k in $saved.Keys) {
             [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process')
@@ -277,19 +281,55 @@ if ([string]::IsNullOrWhiteSpace($aiKey)) {
     Write-Host '[JobPilot] Using configured AI_SERVICE_API_KEY from environment/backend/.env (preserved, not printed).'
 }
 
-# Safe Gmail defaults
-$gmailEnabled = Get-ConfigValue $envMap 'GMAIL_ENABLED' 'false'
-$gmailDryRun = Get-ConfigValue $envMap 'GMAIL_DRY_RUN' 'true'
-$gmailVerifEnabled = Get-ConfigValue $envMap 'GMAIL_VERIFICATION_ENABLED' 'false'
-$gmailLoginEnabled = Get-ConfigValue $envMap 'GMAIL_LOGIN_EMAIL_ENABLED' 'false'
-$gmailJobAlertsEnabled = Get-ConfigValue $envMap 'GMAIL_JOB_ALERTS_ENABLED' 'false'
+$modeCount = @($DiscoveryOnly, $MatchOnly, $NotificationDryRun | Where-Object { $_ }).Count
+if ($modeCount -gt 1) {
+    throw 'Cannot combine -DiscoveryOnly, -MatchOnly, and -NotificationDryRun. Run them separately to preserve strict isolation.'
+}
+
+$discEnabled = Get-ConfigValue $envMap 'DISCOVERY_SCHEDULER_ENABLED' 'false'
+if ($DiscoveryOnly) {
+    $discEnabled = 'true'
+    Write-Host '[JobPilot] Discovery-only mode active: DISCOVERY_SCHEDULER_ENABLED=true; auto-matching, notifications, and Gmail delivery forced OFF (process-scoped).'
+} elseif ($MatchOnly) {
+    $discEnabled = 'false'
+    Write-Host '[JobPilot] Match-only mode active: discovery, background auto-matching, notifications, and Gmail delivery forced OFF (process-scoped). Use Find My Matches for bounded single-candidate evaluation.'
+} elseif ($NotificationDryRun) {
+    $discEnabled = 'false'
+    Write-Host '[JobPilot] Notification dry-run mode active: orchestration ON, Gmail dry-run ON, discovery OFF, zero real emails dispatched (process-scoped).'
+}
+$isolatedMode = $DiscoveryOnly -or $MatchOnly -or $NotificationDryRun
+$autoMatchEnabled = if ($isolatedMode) { 'false' } else { Get-ConfigValue $envMap 'AUTO_MATCHING_ENABLED' 'false' }
+$notifOrchEnabled = if ($NotificationDryRun) { 'true' } elseif ($isolatedMode) { 'false' } else { Get-ConfigValue $envMap 'NOTIFICATIONS_ORCHESTRATION_ENABLED' 'false' }
+$gmailEnabled = if ($NotificationDryRun) { 'true' } elseif ($isolatedMode) { 'false' } else { Get-ConfigValue $envMap 'GMAIL_ENABLED' 'false' }
+$gmailDryRun = if ($isolatedMode) { 'true' } else { Get-ConfigValue $envMap 'GMAIL_DRY_RUN' 'true' }
+$gmailVerifEnabled = if ($isolatedMode) { 'false' } else { Get-ConfigValue $envMap 'GMAIL_VERIFICATION_ENABLED' 'false' }
+$gmailLoginEnabled = if ($isolatedMode) { 'false' } else { Get-ConfigValue $envMap 'GMAIL_LOGIN_EMAIL_ENABLED' 'false' }
+$gmailJobAlertsEnabled = if ($NotificationDryRun) { 'true' } elseif ($isolatedMode) { 'false' } else { Get-ConfigValue $envMap 'GMAIL_JOB_ALERTS_ENABLED' 'false' }
 $credsPresent = (-not [string]::IsNullOrWhiteSpace((Get-ConfigValue $envMap 'GMAIL_CLIENT_ID'))) -and
                 (-not [string]::IsNullOrWhiteSpace((Get-ConfigValue $envMap 'GMAIL_CLIENT_SECRET'))) -and
                 (-not [string]::IsNullOrWhiteSpace((Get-ConfigValue $envMap 'GMAIL_REFRESH_TOKEN'))) -and
                 (-not [string]::IsNullOrWhiteSpace((Get-ConfigValue $envMap 'GMAIL_SENDER_ADDRESS')))
 $allowlistSet = -not [string]::IsNullOrWhiteSpace((Get-ConfigValue $envMap 'GMAIL_RECIPIENT_ALLOWLIST'))
 
+$autoFlagsOn = ($discEnabled -eq 'true') -and ($autoMatchEnabled -eq 'true') -and ($notifOrchEnabled -eq 'true')
+$automationState = if ($DiscoveryOnly) {
+    'DISCOVERY ONLY REQUESTED (one cycle)'
+} elseif ($MatchOnly) {
+    'MATCH ONLY (manual bounded matching; schedulers & mail OFF)'
+} elseif ($NotificationDryRun) {
+    'NOTIFICATION DRY RUN (orchestration ON; Gmail dry-run; zero real sends)'
+} elseif (-not $autoFlagsOn -and $gmailJobAlertsEnabled -ne 'true') {
+    'AUTOMATION DISABLED'
+} elseif ($gmailDryRun -eq 'true') {
+    'AUTOMATION DRY RUN'
+} elseif ($autoFlagsOn -and $gmailEnabled -eq 'true' -and $gmailJobAlertsEnabled -eq 'true' -and $credsPresent -and $allowlistSet) {
+    'AUTOMATION READY'
+} else {
+    'AUTOMATION DEGRADED'
+}
+
 Write-Host "[JobPilot] Config check: envFile=$($parsedEnv.Exists), jwtConfigured=true, dbConfigured=true, aiBaseUrlValid=true, aiKeyConfigured=true, tempKey=$generatedTempKey"
+Write-Host "[JobPilot] Automation  : state=$automationState, discovery=$discEnabled, autoMatch=$autoMatchEnabled, notifOrch=$notifOrchEnabled"
 Write-Host "[JobPilot] Gmail check : enabled=$gmailEnabled, dryRun=$gmailDryRun, verif=$gmailVerifEnabled, login=$gmailLoginEnabled, jobAlerts=$gmailJobAlertsEnabled, credsConfigured=$credsPresent, allowlistConfigured=$allowlistSet"
 
 $pg = Test-PostgresTcp $dbUrl
@@ -351,6 +391,29 @@ try {
         foreach ($k in $envMap.Keys) { $beEnv[$k] = $envMap[$k] }
         $beEnv['AI_SERVICE_API_KEY'] = $aiKey
         $beEnv['AI_SERVICE_BASE_URL'] = $aiBaseUrl
+        $beEnv['DISCOVERY_SCHEDULER_ENABLED'] = $discEnabled
+        if ($DiscoveryOnly) {
+            $beEnv['DISCOVERY_ONLY'] = 'true'
+            $beEnv['DISCOVERY_STALE_RUN_RECOVERY_ENABLED'] = 'false'
+            $beEnv['APP_NOTIFICATIONS_LOGIN_EMAIL_ENABLED'] = 'false'
+            $beEnv['APP_DISCOVERY_COLLECTION_RESTRICT_TO_ALLOWED_SOURCES'] = 'true'
+            $beEnv['APP_DISCOVERY_COLLECTION_ALLOWED_SOURCE_CODES'] = 'GREENHOUSE_GROWW,GREENHOUSE_GLEANWORK,ASHBY_AIPRISE,ASHBY_COMMURE,ASHBY_HEADOUT,ASHBY_SARVAM'
+        } elseif ($MatchOnly) {
+            $beEnv['DISCOVERY_ONLY'] = 'false'
+            $beEnv['DISCOVERY_STALE_RUN_RECOVERY_ENABLED'] = 'false'
+            $beEnv['APP_NOTIFICATIONS_LOGIN_EMAIL_ENABLED'] = 'false'
+            $beEnv['APP_MATCHING_MATCH_ONLY_ENABLED'] = 'true'
+            if (-not [string]::IsNullOrWhiteSpace($MatchUserId)) {
+                $parsedGuid = [Guid]::Empty
+                if (-not [Guid]::TryParse($MatchUserId.Trim(), [ref]$parsedGuid)) {
+                    throw "Invalid -MatchUserId GUID: '$MatchUserId'"
+                }
+                $beEnv['APP_MATCHING_MATCH_ONLY_USER_ID'] = $parsedGuid.ToString()
+                Write-Host '[JobPilot] Controlled single-candidate match-only run configured for the specified account.'
+            }
+        }
+        $beEnv['AUTO_MATCHING_ENABLED'] = $autoMatchEnabled
+        $beEnv['NOTIFICATIONS_ORCHESTRATION_ENABLED'] = $notifOrchEnabled
         $beEnv['GMAIL_ENABLED'] = $gmailEnabled
         $beEnv['GMAIL_DRY_RUN'] = $gmailDryRun
         $beEnv['GMAIL_VERIFICATION_ENABLED'] = $gmailVerifEnabled
@@ -366,6 +429,9 @@ try {
             throw 'Spring Boot backend failed to become healthy on port 8080 within 120s. Inspect the Spring Boot console window for startup errors.'
         }
     } else {
+        if ($isolatedMode) {
+            throw "Port 8080 is already running (PID $($existing8080.Pid), $($existing8080.Name)). -DiscoveryOnly/-MatchOnly refuses to silently reuse an unverified backend whose effective automation flags may differ. Run .\scripts\start-jobpilot.ps1 -Stop first (or stop the process manually) and re-run."
+        }
         $bh = Test-HttpOk 'http://localhost:8080/api/v1/health'
         if (-not $bh.Ok) {
             throw "Port 8080 is occupied by PID $($existing8080.Pid) ($($existing8080.Name)) which did not respond OK to /api/v1/health. Stop it manually: Stop-Process -Id $($existing8080.Pid)"

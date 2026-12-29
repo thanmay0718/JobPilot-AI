@@ -1,11 +1,15 @@
 package com.placementpilot.backend.matching.service;
 
+import com.placementpilot.backend.job.collection.normalization.RoleClassificationService;
+import com.placementpilot.backend.job.collection.normalization.RoleClassificationService.RoleClassification;
+import com.placementpilot.backend.job.collection.normalization.RoleClassificationService.RoleFamily;
 import com.placementpilot.backend.job.entity.Job;
 import com.placementpilot.backend.job.entity.JobStatus;
 import com.placementpilot.backend.matching.config.AutoMatchingProperties;
 import com.placementpilot.backend.matching.dto.MatchDtos.FactorResultDto;
 import com.placementpilot.backend.matching.entity.JobMatch;
 import com.placementpilot.backend.matching.entity.MatchQualificationStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -22,9 +26,15 @@ import java.util.Locale;
 public class MatchQualityEvaluator {
 
     private final AutoMatchingProperties properties;
+    private RoleClassificationService roleClassificationService;
 
     public MatchQualityEvaluator(AutoMatchingProperties properties) {
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    public void setRoleClassificationService(RoleClassificationService roleClassificationService) {
+        this.roleClassificationService = roleClassificationService;
     }
 
     public QualificationResult evaluate(
@@ -73,6 +83,28 @@ public class MatchQualityEvaluator {
             );
         }
 
+        if (roleClassificationService != null && job.getTitle() != null && !job.getTitle().isBlank()) {
+            RoleClassification rc = roleClassificationService.classify(job.getTitle());
+            if (rc.family() == RoleFamily.NON_ENGINEERING) {
+                return new QualificationResult(
+                        MatchQualificationStatus.INSUFFICIENT_DATA,
+                        "Non-engineering role (" + rc.roleType() + ") does not match software engineering preferences."
+                );
+            }
+            if (rc.family() == RoleFamily.ENGINEERING_MANAGEMENT) {
+                return new QualificationResult(
+                        MatchQualificationStatus.EXPERIENCE_MISMATCH,
+                        "Engineering management/leadership role is not entry-level eligible."
+                );
+            }
+            if (rc.family() == RoleFamily.TECHNICAL_CUSTOMER_FACING && rc.seniorOrLeadership()) {
+                return new QualificationResult(
+                        MatchQualificationStatus.EXPERIENCE_MISMATCH,
+                        "Senior/founding customer-facing engineering role (" + rc.roleType() + ") is not entry-level eligible."
+                );
+            }
+        }
+
         if (hasMissingSkillEvidence(factors, unknownData)) {
             return new QualificationResult(
                     MatchQualificationStatus.INSUFFICIENT_DATA,
@@ -102,7 +134,7 @@ public class MatchQualityEvaluator {
         }
 
         BigDecimal effectiveMinScore = BigDecimal.valueOf(
-                userMinScoreOverride != null && userMinScoreOverride > 0
+                userMinScoreOverride != null && userMinScoreOverride >= 0
                         ? userMinScoreOverride
                         : properties.getDefaultMinMatchScore()
         );

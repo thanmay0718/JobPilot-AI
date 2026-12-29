@@ -161,4 +161,81 @@ public final class MatchDtos {
             String qualificationReason
     ) {
     }
+
+    /**
+     * Side-effect-free job-specific resume analysis response.
+     * Never persists to job_matches, never mutates primary resume, never triggers notifications.
+     */
+    public record JobMatchAnalysisResponse(
+            boolean sideEffectFree,
+            UUID jobId,
+            String jobTitle,
+            String companyName,
+            String jobStatus,
+            String location,
+            String workMode,
+            String employmentType,
+            UUID resumeId,
+            String resumeDisplayName,
+            Integer resumeVersionNumber,
+            boolean resumePrimary,
+            String resumeParseStatus,
+            UUID resumeParseResultId,
+            String algorithmVersion,
+            BigDecimal matchScore,
+            BigDecimal skillMatchScore,
+            BigDecimal roleRelevanceScore,
+            BigDecimal dataCompletenessScore,
+            String confidenceLevel,
+            String experienceFit,
+            String locationFit,
+            String workModeFit,
+            String graduationFit,
+            SkillComparisonDto skills,
+            List<FactorResultDto> factors,
+            List<String> unknownData,
+            List<String> candidateSkillSources,
+            MatchExplanationDto explanation,
+            Instant analyzedAt
+    ) {
+    }
+
+    /**
+     * Authoritative backend readiness snapshot used to render truthful, actionable
+     * empty states on Recommended Jobs without guessing or falling back.
+     */
+    public record MatchReadinessResponse(
+            String state,
+            long activeJobsCount,
+            long eligibleJobsCount,
+            boolean hasPrimaryResume,
+            UUID primaryResumeId,
+            String primaryResumeFileName,
+            String primaryResumeParseStatus,
+            long evaluatedMatchesCount,
+            long qualifiedMatchesCount,
+            long belowThresholdMatchesCount,
+            long staleMatchesCount,
+            long savedMatchesCount,
+            boolean aiServiceConfigured,
+            boolean aiServiceHealthy,
+            boolean matchingInProgress,
+            Integer minMatchScoreThreshold
+    ) {
+    }
+
+    /**
+     * Exact completion summary returned by the user-triggered "Find My Matches" action.
+     */
+    public record FindMyMatchesSummaryResponse(
+            int evaluated,
+            int qualified,
+            int belowThreshold,
+            int ineligible,
+            int alreadyCurrent,
+            int failed,
+            int obsoleteDiscarded,
+            long durationMs
+    ) {
+    }
 }

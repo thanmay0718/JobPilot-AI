@@ -244,4 +244,8 @@ All endpoints require Bearer JWT authentication and derive `userId` strictly fro
 - `GET /api/v1/analytics/companies?q=&sortBy=applications|interviews|offers|score|recent|company&sortDir=asc|desc&page=0&size=20`
 - `GET /api/v1/analytics/insights`
 
-See [CAREER_ANALYTICS.md](CAREER_ANALYTICS.md), [ANALYTICS_METRICS.md](ANALYTICS_METRICS.md), and [ANALYTICS_FILTERS.md](ANALYTICS_FILTERS.md) for response semantics, formulas, and timezone rules.
+## Side-Effect-Free Resume Analysis (Task 1.17.9.2)
+
+- `POST /api/v1/matches/jobs/{jobId}/analyze` — body `{ "resumeId": "<uuid>" }` (optional). Calls the deterministic AI matching engine for the exact resume version without persisting `job_matches`, changing the primary resume, marking matches stale, or triggering notifications.
+
+See [CAREER_ANALYTICS.md](CAREER_ANALYTICS.md), [ANALYTICS_METRICS.md](ANALYTICS_METRICS.md), [ANALYTICS_FILTERS.md](ANALYTICS_FILTERS.md), and [JOB_SPECIFIC_RESUME_ANALYSIS.md](JOB_SPECIFIC_RESUME_ANALYSIS.md) for response semantics, formulas, and timezone rules.

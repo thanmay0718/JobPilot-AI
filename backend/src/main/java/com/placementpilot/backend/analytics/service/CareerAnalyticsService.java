@@ -240,6 +240,7 @@ public class CareerAnalyticsService {
                 .filter(r -> scopedAppIds.contains(r.getApplication().getId()))
                 .filter(r -> ASSESSMENT_TYPES.contains(r.getRoundType()))
                 .filter(r -> r.getStatus() == InterviewRoundStatus.SCHEDULED || r.getStatus() == InterviewRoundStatus.RESCHEDULED)
+                .filter(r -> r.getScheduledAt() != null && !r.getScheduledAt().isBefore(now))
                 .count();
 
         List<TrendPoint> submittedTrend = buildCompactDailyTrend(submittedCurrent, filter);

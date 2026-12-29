@@ -357,6 +357,8 @@ class NotificationRecoveryIntegrationTest {
         c.setOfficialWebsite("https://rr-" + s + ".example.com");
         c.setNormalizedDomain("rr-" + s + ".example.com");
         c.setCareersUrl("https://rr-" + s + ".example.com/careers");
+        c.setActive(true);
+        c.setVerificationStatus(com.placementpilot.backend.company.entity.CompanyVerificationStatus.VERIFIED);
         c.setHeadquartersLocation("Hyderabad, India");
         c.setIndustry(CompanyIndustry.PRODUCT_TECH);
         c.setCompanySizeCategory(CompanySizeCategory.MID_SIZE);

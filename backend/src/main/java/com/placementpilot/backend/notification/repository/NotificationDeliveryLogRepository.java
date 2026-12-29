@@ -37,6 +37,26 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
 
     @Query("""
             SELECT d FROM NotificationDeliveryLog d
+             WHERE d.channel = :channel
+               AND d.notification.notificationType IN :types
+               AND (
+                   d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING
+                   OR (
+                       d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.RETRY_SCHEDULED
+                       AND (d.nextRetryAt IS NULL OR d.nextRetryAt <= :now)
+                   )
+               )
+             ORDER BY d.createdAt ASC, d.id ASC
+            """)
+    List<NotificationDeliveryLog> findClaimableDeliveriesByTypes(
+            @Param("channel") NotificationChannel channel,
+            @Param("types") Collection<com.placementpilot.backend.notification.entity.NotificationType> types,
+            @Param("now") Instant now,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT d FROM NotificationDeliveryLog d
              WHERE d.deliveryStatus IN :statuses
                AND (
                    :afterTime IS NULL
@@ -70,6 +90,73 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
             Pageable pageable
     );
 
+    @Query("""
+            SELECT COUNT(DISTINCT d.providerMessageId) FROM NotificationDeliveryLog d
+             WHERE d.notification.user.id = :userId
+               AND d.notification.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
+               AND d.channel = :channel
+               AND d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.SENT
+               AND d.providerMessageId IS NOT NULL
+               AND d.sentAt >= :since
+            """)
+    long countDistinctSentMessagesSince(
+            @Param("userId") UUID userId,
+            @Param("channel") NotificationChannel channel,
+            @Param("since") Instant since
+    );
+
+    @Query("""
+            SELECT COUNT(d) FROM NotificationDeliveryLog d
+             WHERE d.notification.user.id = :userId
+               AND d.notification.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
+               AND d.channel = :channel
+               AND d.deliveryStatus IN :statuses
+               AND d.sentAt >= :since
+            """)
+    long countJobAlertDeliveriesSince(
+            @Param("userId") UUID userId,
+            @Param("channel") NotificationChannel channel,
+            @Param("statuses") Collection<DeliveryStatus> statuses,
+            @Param("since") Instant since
+    );
+
+    @Query("""
+            SELECT d FROM NotificationDeliveryLog d
+              JOIN FETCH d.notification n
+              JOIN FETCH n.jobMatch m
+              JOIN FETCH n.job j
+             WHERE n.user.id = :userId
+               AND n.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
+               AND d.channel = com.placementpilot.backend.notification.entity.NotificationChannel.EMAIL
+               AND d.deliveryStatus IN (
+                   com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING,
+                   com.placementpilot.backend.notification.entity.DeliveryStatus.DEFERRED
+               )
+               AND (d.scheduledFor IS NULL OR d.scheduledFor <= :now)
+             ORDER BY m.matchScore DESC, d.createdAt DESC, d.id ASC
+            """)
+    List<NotificationDeliveryLog> findPendingJobAlertEmailDeliveriesForUser(
+            @Param("userId") UUID userId,
+            @Param("now") Instant now,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT DISTINCT n.user.id FROM NotificationDeliveryLog d
+              JOIN d.notification n
+             WHERE n.notificationType = com.placementpilot.backend.notification.entity.NotificationType.JOB_MATCH_ALERT
+               AND d.channel = com.placementpilot.backend.notification.entity.NotificationChannel.EMAIL
+               AND d.deliveryStatus IN (
+                   com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING,
+                   com.placementpilot.backend.notification.entity.DeliveryStatus.DEFERRED
+               )
+               AND (d.scheduledFor IS NULL OR d.scheduledFor <= :now)
+            """)
+    List<UUID> findUserIdsWithPendingJobAlertEmails(
+            @Param("now") Instant now,
+            Pageable pageable
+    );
+
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("""
             UPDATE NotificationDeliveryLog d
@@ -80,6 +167,10 @@ public interface NotificationDeliveryLogRepository extends JpaRepository<Notific
              WHERE d.id = :id
                AND (
                    d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.PENDING
+                   OR (
+                       d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.DEFERRED
+                       AND (d.scheduledFor IS NULL OR d.scheduledFor <= :now)
+                   )
                    OR (
                        d.deliveryStatus = com.placementpilot.backend.notification.entity.DeliveryStatus.RETRY_SCHEDULED
                        AND (d.nextRetryAt IS NULL OR d.nextRetryAt <= :now)

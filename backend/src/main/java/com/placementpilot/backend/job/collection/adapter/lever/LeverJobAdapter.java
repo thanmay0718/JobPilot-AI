@@ -35,6 +35,7 @@ public class LeverJobAdapter implements JobSourceAdapter {
     private static final Logger log = LoggerFactory.getLogger(LeverJobAdapter.class);
     static final String API_BASE = "https://api.lever.co/v0/postings/";
     private static final Pattern TENANT_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,200}");
+    private static final Pattern INTERN_WORD_PATTERN = Pattern.compile("\\bintern(ship|s)?\\b");
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 50;
 
@@ -196,7 +197,7 @@ public class LeverJobAdapter implements JobSourceAdapter {
             return null;
         }
         String lower = value.toLowerCase(Locale.ROOT);
-        if (lower.contains("intern")) {
+        if (INTERN_WORD_PATTERN.matcher(lower).find()) {
             return "INTERNSHIP";
         }
         if (lower.contains("contract")) {

@@ -66,6 +66,8 @@ CITY_ALIASES: dict[str, str] = {
     "calcutta": "kolkata",
     "madras": "chennai",
     "hyd": "hyderabad",
+    "secunderabad": "hyderabad",
+    "vizag": "visakhapatnam",
 }
 
 ROLE_KEYWORDS: dict[str, tuple[str, ...]] = {

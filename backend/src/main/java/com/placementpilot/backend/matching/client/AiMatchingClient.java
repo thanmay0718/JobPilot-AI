@@ -42,6 +42,26 @@ public class AiMatchingClient {
         this.properties = properties;
     }
 
+    public boolean isConfigured() {
+        return properties.isBaseUrlValid() && properties.isServiceKeyConfigured();
+    }
+
+    public boolean isHealthy() {
+        if (!isConfigured()) {
+            return false;
+        }
+        try {
+            var response = restClient.get()
+                    .uri("/internal/v1/health/auth")
+                    .header("X-Service-Key", properties.getTrimmedServiceKey())
+                    .retrieve()
+                    .toBodilessEntity();
+            return response.getStatusCode().is2xxSuccessful();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
     public AiMatchResult scoreMatch(AiMatchScoreRequest request) {
         if (!properties.isBaseUrlValid()) {
             return AiMatchResult.failure("AI_SERVICE_INVALID_URL",

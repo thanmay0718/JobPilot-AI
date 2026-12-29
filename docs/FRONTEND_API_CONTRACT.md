@@ -57,8 +57,11 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 ## 5. Matching (`/api/v1/matches`, Bearer)
 | Method | Path | Purpose |
 |---|---|---|
+| `GET` | `/api/v1/matches/readiness` | Authoritative readiness state & counts (strict primary resume, no fallback) |
+| `POST` | `/api/v1/matches/find-mine` | Bounded single-candidate matching pass using parsed primary resume (`409` on concurrent duplicate) |
 | `POST` | `/api/v1/matches/jobs/{jobId}` | Compute/persist versioned match snapshot (optional `{ "resumeId": "..." }`) |
-| `GET` | `/api/v1/matches` | Paginated latest matches (`q`, `location`, `workMode`, `employmentType`, `confidenceLevel`, `minScore`, `qualifiedOnly`, `savedOnly`, `postedAfter`, `sortBy` [`score_desc`/`posted_desc`/`matched_desc`/`company_asc`], `page`, `size`) |
+| `POST` | `/api/v1/matches/jobs/{jobId}/analyze` | Side-effect-free job-specific resume analysis for an exact `resumeId` (no DB writes, no notifications, no primary mutation) |
+| `GET` | `/api/v1/matches` | Paginated latest matches (`q`, `location`, `workMode`, `employmentType`, `confidenceLevel`, `minScore`, `qualifiedOnly`, `belowThresholdOnly`, `savedOnly`, `postedAfter`, `sortBy` [`score_desc`/`posted_desc`/`matched_desc`/`company_asc`], `page`, `size`) |
 | `GET` | `/api/v1/matches/{matchId}` | Specific owned match snapshot & explanation |
 | `GET` | `/api/v1/matches/jobs/{jobId}` | Latest match snapshot for a job |
 | `GET` | `/api/v1/matches/jobs/{jobId}/history` | Match history for a job |
@@ -97,7 +100,10 @@ Reference contract for the upcoming React frontend (`Task 1.17.1`). Every endpoi
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` / `PUT` | `/api/v1/notifications/preferences` | Get / update channel, threshold, timezone, quiet-hours preferences |
-| `GET` | `/api/v1/notifications` | Paginated visible in-app alerts (`unreadOnly`) |
+| `GET` | `/api/v1/notifications` | Paginated visible in-app alerts (`unreadOnly`, `category` [`ALL`/`BEST_MATCHES`/`CAREER_UPDATES`/`ACCOUNT_SECURITY`], `q`) |
+| `GET` | `/api/v1/notifications/summary` | Real user-scoped briefing counts, top spotlight, automation health, and server-level Gmail delivery flags |
+| `GET` | `/api/v1/notifications/reconcile/preview` | Dry-run preview of existing qualified recommendations missing in-app notifications |
+| `POST` | `/api/v1/notifications/reconcile` | Idempotent in-app-only recovery for missing qualified recommendation notifications (never sends Gmail) |
 | `GET` | `/api/v1/notifications/unread-count` | Unread alert count |
 | `GET` | `/api/v1/notifications/{notificationId}` | Single owned in-app alert |
 | `PATCH` | `/api/v1/notifications/{notificationId}/read` | Mark alert read (idempotent) |
@@ -115,7 +121,15 @@ Read-only, strictly user-scoped Career Analytics endpoints added in **Task 1.17.
 
 Shared query parameters: `range` (`7d`, `30d`, `90d`, `6m`, `this_year`, `all_time`, `custom`), `from`, `to`, `company`, `role`, `location`, `employmentType`, `workMode`, `resumeId`.
 
-## 10. Dashboard, Health & Admin
+## 10. Company Intelligence (`/api/v1/companies`, Bearer)
+Candidate-safe, read-only Company Intelligence endpoints added in **Task 1.17.10** (`active = true AND verificationStatus = VERIFIED` only):
+- `GET /api/v1/companies` — `q`, `industry`, `sizeCategory`, `location`, `role`, `workMode`, `employmentType`, `fresherOnly`, `hasOpenings`, `hasQualifiedMatches`, `previouslyApplied`, `hasSavedJobs`, `minMatchScore`, `sortBy`, `page`, `size` (≤ 100)
+- `GET /api/v1/companies/filters` — industries, size categories, HQ locations, employment types, work modes
+- `GET /api/v1/companies/{companyId}` — candidate-safe company profile & summary
+- `GET /api/v1/companies/{companyId}/insights` — company-specific skill demand & match intelligence (non-stale active matches)
+- `GET /api/v1/companies/{companyId}/history` — authenticated candidate's personal application history for this company
+
+## 11. Dashboard, Health & Admin
 - Authenticated dashboard aggregate: `GET /api/v1/dashboard/summary` (returns `eligibleOpportunities`, `qualifiedMatches`, `unreadNotifications`, `applicationStats`, `onboardingStatus`)
 - Public health: `GET /api/v1/health`, `GET /actuator/health`
 - Admin (`ROLE_ADMIN` required): `/api/v1/admin/companies`, `/api/v1/admin/company-sources`, `/api/v1/admin/job-sources`, `/api/v1/admin/jobs`, `/api/v1/admin/discovery/**`

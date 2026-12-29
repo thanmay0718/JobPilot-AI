@@ -9,7 +9,9 @@ import com.placementpilot.backend.job.collection.deduplication.SourceAuthorityPo
 import com.placementpilot.backend.job.collection.ingestion.JobIngestionService;
 import com.placementpilot.backend.job.collection.ingestion.RawJobPayload;
 import com.placementpilot.backend.job.collection.normalization.JobNormalizationService;
+import com.placementpilot.backend.job.collection.normalization.JobSkillExtractorService;
 import com.placementpilot.backend.job.collection.normalization.NormalizationException;
+import com.placementpilot.backend.job.collection.scheduler.JobCollectionProperties;
 import com.placementpilot.backend.job.collection.normalization.NormalizedJob;
 import com.placementpilot.backend.job.collection.normalization.NormalizedLocation;
 import com.placementpilot.backend.job.entity.DedupDecision;
@@ -17,6 +19,7 @@ import com.placementpilot.backend.job.entity.Job;
 import com.placementpilot.backend.job.entity.JobCollectionRun;
 import com.placementpilot.backend.job.entity.JobEmploymentType;
 import com.placementpilot.backend.job.entity.JobLocation;
+import com.placementpilot.backend.job.entity.JobSkill;
 import com.placementpilot.backend.job.entity.JobSource;
 import com.placementpilot.backend.job.entity.JobSourceCategory;
 import com.placementpilot.backend.job.entity.JobSourceRecord;
@@ -25,9 +28,12 @@ import com.placementpilot.backend.job.entity.WorkMode;
 import com.placementpilot.backend.job.repository.JobCollectionRunRepository;
 import com.placementpilot.backend.job.repository.JobLocationRepository;
 import com.placementpilot.backend.job.repository.JobRepository;
+import com.placementpilot.backend.job.repository.JobSkillRepository;
 import com.placementpilot.backend.job.repository.JobSourceRecordRepository;
 import com.placementpilot.backend.job.repository.JobSourceRepository;
 import com.placementpilot.backend.matching.repository.JobMatchRepository;
+import com.placementpilot.backend.skill.entity.Skill;
+import com.placementpilot.backend.skill.repository.SkillRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,7 +71,11 @@ public class JobCollectionService {
     private final JobCollectionRunRepository jobCollectionRunRepository;
     private final TransactionTemplate requiresNewTx;
     private JobMatchRepository jobMatchRepository;
+    private final JobCollectionProperties properties;
     private SourceAuthorityPolicy sourceAuthorityPolicy = new SourceAuthorityPolicy();
+    private JobSkillExtractorService skillExtractorService;
+    private JobSkillRepository jobSkillRepository;
+    private SkillRepository skillRepository;
 
     @Autowired(required = false)
     public void setJobMatchRepository(JobMatchRepository jobMatchRepository) {
@@ -79,6 +89,17 @@ public class JobCollectionService {
         }
     }
 
+    @Autowired(required = false)
+    public void setSkillExtractionDependencies(
+            JobSkillExtractorService skillExtractorService,
+            JobSkillRepository jobSkillRepository,
+            SkillRepository skillRepository
+    ) {
+        this.skillExtractorService = skillExtractorService;
+        this.jobSkillRepository = jobSkillRepository;
+        this.skillRepository = skillRepository;
+    }
+
     public JobCollectionService(
             JobNormalizationService normalizationService,
             JobFingerprintService fingerprintService,
@@ -89,9 +110,11 @@ public class JobCollectionService {
             JobSourceRecordRepository jobSourceRecordRepository,
             JobSourceRepository jobSourceRepository,
             JobCollectionRunRepository jobCollectionRunRepository,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            JobCollectionProperties properties
     ) {
         this.normalizationService = normalizationService;
+        this.properties = properties;
         this.fingerprintService = fingerprintService;
         this.deduplicationService = deduplicationService;
         this.ingestionService = ingestionService;
@@ -118,6 +141,7 @@ public class JobCollectionService {
         int collected = payloads == null ? 0 : payloads.size();
         int created = 0;
         int updated = 0;
+        int unchanged = 0;
         int failed = 0;
         int duplicatesFlagged = 0;
         int newJobs = 0;
@@ -142,13 +166,23 @@ public class JobCollectionService {
                         repostedJobs++;
                     }
                     case UPDATED -> updated++;
+                    case UNCHANGED -> {
+                        updated++; // Existing API counts all refreshed observations as updates.
+                        unchanged++;
+                    }
                     case FAILED -> failed++;
                 }
             }
         }
 
-        int markedInactive = markUnseenSourceRecordsInactive(jobSourceId, collectedAt);
+        // A pilot snapshot cannot prove disappearance. Never reconcile a partial batch.
+        int markedInactive = !properties.restricted() && failed == 0 && payloads != null
+                ? markUnseenSourceRecordsInactive(jobSourceId, collectedAt) : 0;
 
+        if (properties.restricted()) {
+            log.info("Discovery run={} inserted={} changedOrRelinked={} unchanged={} failed={} flagged={}",
+                    runId, created, updated - unchanged, unchanged, failed, duplicatesFlagged);
+        }
         return new JobCollectionResult(
                 collected,
                 created,
@@ -207,6 +241,9 @@ public class JobCollectionService {
 
         JobSource jobSource = jobSourceRepository.findById(jobSourceId)
                 .orElseThrow(() -> new IllegalStateException("JobSource not found: " + jobSourceId));
+        if (!properties.allows(jobSource.getSourceCode())) {
+            throw new NormalizationException("Source outside restricted collection scope");
+        }
         CompanySource companySource = jobSource.getCompanySource();
         if (companySource == null || companySource.getCompany() == null) {
             throw new IllegalStateException("JobSource is not linked to a CompanySource/Company: " + jobSourceId);
@@ -232,6 +269,7 @@ public class JobCollectionService {
             canonicalJob = createCanonicalJob(company, normalized, canonicalUrl, canonicalUrlHash, fingerprint, collectedAt);
             canonicalJob = jobRepository.save(canonicalJob);
             syncLocations(canonicalJob, normalized.locations());
+            syncSkills(canonicalJob, normalized.description());
 
             JobSourceRecord record = ingestionService.createRecord(
                     canonicalJob, jobSource, companySource, payload, normalized,
@@ -244,17 +282,24 @@ public class JobCollectionService {
                     : ItemOutcome.NEW_JOB;
         } else {
             canonicalJob = resolution.job();
+            if (properties.restricted() && !properties.ownsAllSources(
+                    jobSourceRecordRepository.findByJobId(canonicalJob.getId()))) {
+                throw new NormalizationException("Canonical job outside restricted collection scope");
+            }
             JobSourceCategory highestExisting = findHighestExistingAuthority(canonicalJob.getId());
             boolean materiallyChanged = refreshCanonicalJob(
                     canonicalJob, normalized, canonicalUrl, canonicalUrlHash,
                     jobSource.getSourceCategory(), highestExisting, collectedAt);
             canonicalJob = jobRepository.save(canonicalJob);
             syncLocations(canonicalJob, normalized.locations());
+            boolean skillsChanged = syncSkills(canonicalJob, normalized.description());
 
-            if (materiallyChanged && jobMatchRepository != null) {
+            if ((materiallyChanged || skillsChanged) && jobMatchRepository != null) {
                 jobMatchRepository.markLatestStaleByJobId(canonicalJob.getId());
             }
 
+            boolean sameContent = resolution.existingRecord() != null
+                    && contentHash.equals(resolution.existingRecord().getContentHash());
             if (resolution.existingRecord() != null) {
                 JobSourceRecord existing = resolution.existingRecord();
                 ingestionService.updateObservation(existing, payload, contentHash, collectedAt, run, resolution);
@@ -268,7 +313,7 @@ public class JobCollectionService {
 
             outcome = decision == DedupDecision.REPOSTED_JOB
                     ? ItemOutcome.REPOSTED
-                    : ItemOutcome.UPDATED;
+                    : sameContent && !materiallyChanged ? ItemOutcome.UNCHANGED : ItemOutcome.UPDATED;
         }
 
         return outcome;
@@ -295,6 +340,7 @@ public class JobCollectionService {
                 ? normalized.employmentType()
                 : JobEmploymentType.UNKNOWN);
         job.setDescription(normalized.description());
+        applyExperience(job, normalized.description());
         job.setPostedAt(normalized.publishedAt());
         job.setStatus(JobStatus.ACTIVE);
         job.setFirstSeenAt(collectedAt);
@@ -361,6 +407,10 @@ public class JobCollectionService {
                 }
                 job.setTitle(newTitle);
                 job.setNormalizedTitle(truncate(normalized.normalizedTitle(), 255));
+                if (job.getRoleCategory() != normalized.roleCategory()) {
+                    job.setRoleCategory(normalized.roleCategory());
+                    materiallyChanged = true;
+                }
             }
         }
         if (normalized.description() != null && !normalized.description().isBlank()) {
@@ -369,7 +419,19 @@ public class JobCollectionService {
                 if (!normalized.description().equals(job.getDescription())) {
                     materiallyChanged = true;
                 }
+                var oldRange = JobNormalizationService.experienceRange(job.getDescription());
+                boolean derived = oldRange.isPresent() && job.getExperienceMinYears() != null
+                        && job.getExperienceMaxYears() != null
+                        && oldRange.get().min().compareTo(job.getExperienceMinYears()) == 0
+                        && oldRange.get().max().compareTo(job.getExperienceMaxYears()) == 0;
                 job.setDescription(normalized.description());
+                var newRange = JobNormalizationService.experienceRange(normalized.description());
+                boolean missing = job.getExperienceMinYears() == null && job.getExperienceMaxYears() == null;
+                if (newRange.isPresent() && (missing || (derived && !newRange.equals(oldRange)))) {
+                    job.setExperienceMinYears(newRange.get().min());
+                    job.setExperienceMaxYears(newRange.get().max());
+                    materiallyChanged = true;
+                }
             }
         }
         if (normalized.workMode() != null && normalized.workMode() != WorkMode.UNSPECIFIED) {
@@ -395,6 +457,13 @@ public class JobCollectionService {
         }
         job.recordSuccessfulObservation(collectedAt);
         return materiallyChanged;
+    }
+
+    private static void applyExperience(Job job, String description) {
+        JobNormalizationService.experienceRange(description).ifPresent(range -> {
+            job.setExperienceMinYears(range.min());
+            job.setExperienceMaxYears(range.max());
+        });
     }
 
     private void syncLocations(Job job, List<NormalizedLocation> locations) {
@@ -425,6 +494,55 @@ public class JobCollectionService {
         }
     }
 
+    private boolean syncSkills(Job job, String description) {
+        if (skillExtractorService == null || jobSkillRepository == null || skillRepository == null) {
+            return false;
+        }
+        if (description == null || description.isBlank()) {
+            return false;
+        }
+        List<JobSkillExtractorService.ExtractedSkill> extracted = skillExtractorService.extract(description);
+        if (extracted.isEmpty()) {
+            return false;
+        }
+        List<JobSkill> existing = jobSkillRepository.findByJobId(job.getId());
+        Set<String> existingNormalized = new HashSet<>();
+        for (JobSkill js : existing) {
+            if (js.getSkill() != null && js.getSkill().getNormalizedName() != null) {
+                existingNormalized.add(js.getSkill().getNormalizedName().toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        boolean added = false;
+        for (JobSkillExtractorService.ExtractedSkill item : extracted) {
+            if (existingNormalized.contains(item.normalizedName())) {
+                continue;
+            }
+            Skill skill = skillRepository.findByNormalizedName(item.normalizedName())
+                    .orElseGet(() -> {
+                        Skill created = new Skill();
+                        created.setName(truncate(item.displayName(), 100));
+                        created.setNormalizedName(truncate(item.normalizedName(), 100));
+                        created.setCategory(item.category());
+                        try {
+                            return skillRepository.saveAndFlush(created);
+                        } catch (DataIntegrityViolationException ex) {
+                            return skillRepository.findByNormalizedName(item.normalizedName()).orElse(null);
+                        }
+                    });
+            if (skill == null) {
+                continue;
+            }
+            JobSkill js = new JobSkill();
+            js.setJob(job);
+            js.setSkill(skill);
+            js.setRequirementType(item.requirementType());
+            jobSkillRepository.save(js);
+            existingNormalized.add(item.normalizedName());
+            added = true;
+        }
+        return added;
+    }
+
     private int markUnseenSourceRecordsInactive(UUID jobSourceId, Instant collectedAt) {
         Integer updated = requiresNewTx.execute(status ->
                 jobSourceRecordRepository.markRecordsInactiveNotSeenSince(jobSourceId, collectedAt, collectedAt));
@@ -447,6 +565,7 @@ public class JobCollectionService {
         NEW_JOB,
         DUPLICATE_FLAGGED,
         UPDATED,
+        UNCHANGED,
         REPOSTED,
         FAILED
     }

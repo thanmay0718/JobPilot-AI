@@ -428,6 +428,8 @@ class EmailDeliveryWorkerIntegrationTest {
         c.setOfficialWebsite("https://gm-" + s + ".example.com");
         c.setNormalizedDomain("gm-" + s + ".example.com");
         c.setCareersUrl("https://gm-" + s + ".example.com/careers");
+        c.setActive(true);
+        c.setVerificationStatus(com.placementpilot.backend.company.entity.CompanyVerificationStatus.VERIFIED);
         c.setHeadquartersLocation("Hyderabad, India");
         c.setIndustry(CompanyIndustry.PRODUCT_TECH);
         c.setCompanySizeCategory(CompanySizeCategory.MID_SIZE);

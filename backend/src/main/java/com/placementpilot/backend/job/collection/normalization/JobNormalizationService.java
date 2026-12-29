@@ -12,6 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.math.BigDecimal;
+import java.util.Optional;
 
 /**
  * Deterministic normalization of raw provider payloads into {@link NormalizedJob}s.
@@ -20,6 +23,8 @@ import java.util.Map;
  */
 @Service
 public class JobNormalizationService {
+
+    private static final Pattern INTERN_WORD_PATTERN = Pattern.compile("\\bintern(ship|s)?\\b");
 
     /**
      * @throws NormalizationException when required identity fields are missing
@@ -59,6 +64,27 @@ public class JobNormalizationService {
                 locations);
     }
 
+    public record ExperienceRange(BigDecimal min, BigDecimal max) {}
+
+    private static final Pattern YEARS = Pattern.compile(
+            "(?i)(?<![\\w.])(\\d{1,2})\\s*(?:[-–—]|to)\\s*(\\d{1,2})\\s*(?:years?|yrs?)\\b");
+    private static final Pattern EXPERIENCE = Pattern.compile(
+            "(?i)(?:\\bexperience(?: required)?\\s*[:=-]?\\s*$|^\\s*(?:of\\s+)?(?:relevant\\s+|professional\\s+|work\\s+)*experience\\b)");
+
+    public static Optional<ExperienceRange> experienceRange(String description) {
+        if (description == null) return Optional.empty();
+        String text = description.replaceAll("<[^>]+>", " ").replace("&nbsp;", " ")
+                .replace("&ndash;", "-").replace('\u00a0', ' ');
+        var matcher = YEARS.matcher(text);
+        if (!matcher.find()) return Optional.empty();
+        if (!EXPERIENCE.matcher(text.substring(0, matcher.start())).find()
+                && !EXPERIENCE.matcher(text.substring(matcher.end())).find()) return Optional.empty();
+        var min = new BigDecimal(matcher.group(1));
+        var max = new BigDecimal(matcher.group(2));
+        if (min.compareTo(max) > 0 || matcher.find()) return Optional.empty();
+        return Optional.of(new ExperienceRange(min, max));
+    }
+
     private static String collapseWhitespace(String input) {
         if (input == null) {
             return null;
@@ -76,7 +102,7 @@ public class JobNormalizationService {
             }
         }
         String lower = title.toLowerCase(Locale.ROOT);
-        if (lower.contains("intern")) {
+        if (INTERN_WORD_PATTERN.matcher(lower).find()) {
             return JobEmploymentType.INTERNSHIP;
         }
         if (lower.contains("graduate engineer trainee") || lower.contains("graduate trainee")) {

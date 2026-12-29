@@ -12,6 +12,9 @@ import { DashboardPage } from './features/dashboard/DashboardPage';
 const AnalyticsPage = lazy(() =>
   import('./features/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
 );
+const CompaniesPage = lazy(() =>
+  import('./features/companies/CompaniesPage').then((m) => ({ default: m.CompaniesPage }))
+);
 const ApplicationsPage = lazy(() =>
   import('./features/applications/ApplicationsPage').then((m) => ({ default: m.ApplicationsPage }))
 );
@@ -30,7 +33,11 @@ const ResumesPage = lazy(() =>
 const SavedJobsPage = lazy(() =>
   import('./features/saved/SavedJobsPage').then((m) => ({ default: m.SavedJobsPage }))
 );
+const NotificationsPage = lazy(() =>
+  import('./features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
 import { SavedJobsProvider } from './state/SavedJobsContext';
+import { NotificationProvider } from './state/NotificationContext';
 import { EducationStep } from './features/onboarding/EducationStep';
 import { PersonalStep } from './features/onboarding/PersonalStep';
 import { PreferencesStep } from './features/onboarding/PreferencesStep';
@@ -42,12 +49,21 @@ import { DesignSystemPreview } from './features/preview/DesignSystemPreview';
 import { AppShell } from './layouts/AppShell';
 import { getFirstName, getInitials, usePathname } from './routing/usePathname';
 import { NAV_ITEMS, type NavRouteId } from './types/navigation';
+import { companyProfileId } from './features/companies/companyUtils';
 
 export function App() {
   const { user, isAuthenticated, logout } = useAuth();
   const { pathname, direction, navigate } = usePathname();
-  const [navRoute, setNavRoute] = useState<NavRouteId>('overview');
+  const companyId = companyProfileId(pathname);
+  const navRoute = companyId ? 'companies' : NAV_ITEMS.find(item => pathname === '/' + item.id)?.id ?? 'overview';
+  const setNavRoute = useCallback((route: NavRouteId) => navigate('/' + route), [navigate]);
+  const [analyzeJobId, setAnalyzeJobId] = useState<string | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
+
+  const handleAnalyzeJob = useCallback((jobId: string) => {
+    setAnalyzeJobId(jobId);
+    setNavRoute('resumes');
+  }, [setNavRoute]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const pushToast = useCallback((text: string, tone: ToastMessage['tone'] = 'default') => {
@@ -221,6 +237,7 @@ export function App() {
 
   return (
     <SavedJobsProvider>
+      <NotificationProvider>
       <AppShell
         activeRoute={navRoute}
         userName={user?.fullName ?? 'Candidate'}
@@ -243,6 +260,8 @@ export function App() {
             <RecommendedJobsPage
               onNavigateOnboarding={(path) => navigate(path, { direction: 'forward' })}
               onNavigateDiscover={() => setNavRoute('discover')}
+              onAnalyzeJob={handleAnalyzeJob}
+              onNavigateApplications={() => setNavRoute('applications')}
               onNotify={pushToast}
             />
           ) : navRoute === 'saved' ? (
@@ -263,9 +282,30 @@ export function App() {
               onNotify={pushToast}
             />
           ) : navRoute === 'resumes' ? (
-            <ResumesPage onNotify={pushToast} />
+            <ResumesPage
+              initialJobId={analyzeJobId}
+              onClearInitialJob={() => setAnalyzeJobId(null)}
+              onNotify={pushToast}
+            />
           ) : navRoute === 'analytics' ? (
             <AnalyticsPage onNavigateRoute={setNavRoute} onNotify={pushToast} />
+          ) : navRoute === 'companies' ? (
+            <CompaniesPage
+              key={user?.id}
+              selectedCompanyId={companyId}
+              onSelectCompany={(id) => navigate(id ? '/companies/' + id : '/companies')}
+              onAnalyzeJob={handleAnalyzeJob}
+              onNavigateApplications={() => setNavRoute('applications')}
+              onNotify={pushToast}
+            />
+          ) : navRoute === 'notifications' ? (
+            <NotificationsPage
+              key={user?.id}
+              onNavigateRecommended={() => setNavRoute('recommended')}
+              onNavigateApplications={() => setNavRoute('applications')}
+              onAnalyzeJob={handleAnalyzeJob}
+              onNotify={pushToast}
+            />
           ) : (
             <div className="jp-reveal">
               <EmptyState
@@ -307,6 +347,7 @@ export function App() {
 
         <ToastRegion toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
       </AppShell>
+      </NotificationProvider>
     </SavedJobsProvider>
   );
 }
